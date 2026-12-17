@@ -1,0 +1,84 @@
+import type { Trade, Result } from './types'
+
+// Deterministic sample journal for the public demo: same data on every visit.
+function rng(seed: number) {
+  return () => {
+    seed |= 0
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const SETUPS: { name: string; edge: number; move: 'Trend' | 'Range' }[] = [
+  { name: 'Range sweep entry', edge: 0.5, move: 'Range' },
+  { name: '4H entry from D imbalance', edge: 0.44, move: 'Trend' },
+  { name: 'Range re-entry', edge: 0.36, move: 'Range' },
+  { name: '4H entry from W fractal', edge: 0.24, move: 'Trend' },
+  { name: 'Breakout retest', edge: 0.38, move: 'Trend' },
+]
+const CONFLUENCE = ['DXY confirmation', 'Exit on DXY', 'London open', 'NY session']
+const SYMBOLS = ['EURUSD', 'EURUSD', 'EURUSD', 'GBPUSD', 'GBPUSD', 'XAUUSD', 'US100']
+
+const COMMENTS: Record<Result, string[]> = {
+  take: ['Clean sweep of the range low, held to target.', 'Waited for the 4H close, worth it.', 'Partial at 1R, rest ran to TP.', ''],
+  loss: ['Entered before confirmation.', 'News spike took the stop.', 'Right idea, stop too tight.', 'Against DXY — should have skipped.', ''],
+  breakeven: ['Moved to BE after 1R, wicked out.', ''],
+  missed: ['Limit missed by 2 pips.', 'Was away from the screen.', 'Hesitated, price left without me.'],
+}
+
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+
+export function buildDemoTrades(): Trade[] {
+  const r = rng(20260601)
+  const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)]
+  const trades: Trade[] = []
+  const day = new Date('2026-06-02T00:00:00Z')
+  const end = new Date('2026-12-15T00:00:00Z')
+
+  while (day < end) {
+    day.setUTCDate(day.getUTCDate() + 1 + Math.floor(r() * 5))
+    const wd = day.getUTCDay()
+    if (wd === 0 || wd === 6) continue
+
+    const setup = pick(SETUPS)
+    const potential = Math.round((1.8 + r() * 4.5) * 10) / 10
+    const roll = r()
+    let result: Result
+    if (roll < 0.08) result = 'missed'
+    else if (roll < 0.14) result = 'breakeven'
+    else result = r() < setup.edge ? 'take' : 'loss'
+
+    const rr =
+      result === 'take' ? Math.round(potential * (0.75 + r() * 0.25) * 100) / 100
+      : result === 'loss' ? (r() < 0.12 ? -0.5 : -1)
+      : result === 'breakeven' ? 0
+      : null
+
+    const tags = [setup.name]
+    if (r() < 0.45) tags.push(pick(CONFLUENCE))
+    if (result === 'loss' && r() < 0.3) tags.push('Mistake')
+
+    const closed = new Date(day)
+    closed.setUTCDate(closed.getUTCDate() + Math.floor(r() * 5))
+
+    trades.push({
+      id: crypto.randomUUID(),
+      symbol: pick(SYMBOLS),
+      opened_at: iso(day),
+      closed_at: iso(closed),
+      direction: r() < 0.5 ? 'long' : 'short',
+      result,
+      potential_rr: potential,
+      rr,
+      move_types: r() < 0.1 ? ['Range', 'Trend'] : [setup.move],
+      setups: tags,
+      notes: pick(COMMENTS[result]),
+      screenshots: [],
+      created_at: closed.toISOString(),
+    })
+  }
+
+  return trades
+}
