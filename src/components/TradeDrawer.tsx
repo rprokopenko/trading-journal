@@ -9,6 +9,7 @@ import TagInput, { type TagManager } from './TagInput'
 import Lightbox from './Lightbox'
 import { useConfirm } from './Confirm'
 import { Combobox } from './Dropdown'
+import { prefersReducedMotion } from '../lib/motion'
 import { DatePicker } from './DatePicker'
 
 const inputCls =
@@ -153,15 +154,22 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
     [repo, t],
   )
 
+  // Let the panel slide away before it unmounts.
+  const [leaving, setLeaving] = useState(false)
+  const finish = useCallback(() => {
+    setLeaving(true)
+    setTimeout(onClose, prefersReducedMotion() ? 0 : 160)
+  }, [onClose])
+
   const close = useCallback(
     async (force = false) => {
       if (!force && dirty && !(await confirm({ title: t('form.discardTitle'), body: t('form.discardBody'), confirmLabel: t('form.discard'), danger: true })))
         return
       // Drop screenshots uploaded in this session that never got saved.
       if (!force) repo.removeScreenshots(uploadedHere.current).catch(() => {})
-      onClose()
+      finish()
     },
-    [dirty, onClose, repo, confirm, t],
+    [dirty, finish, repo, confirm, t],
   )
 
   const submit = useCallback(async () => {
@@ -215,8 +223,8 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
   const shotUrls = form.screenshots.map((p) => urls[p]).filter(Boolean)
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end">
-      <div className="anim-fade absolute inset-0 bg-black/40" onClick={() => close()} />
+    <div className={clsx('fixed inset-0 z-40 flex justify-end', leaving && 'pointer-events-none')}>
+      <div className={clsx(leaving ? 'anim-leave-fade' : 'anim-fade', 'absolute inset-0 bg-black/40')} onClick={() => close()} />
       <form
         onSubmit={(e) => (e.preventDefault(), submit())}
         onDragOver={(e) => (e.preventDefault(), setDragging(true))}
@@ -226,7 +234,10 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
           setDragging(false)
           upload([...e.dataTransfer.files])
         }}
-        className="anim-slide relative flex h-full w-full max-w-[600px] flex-col border-l border-line bg-surface shadow-2xl"
+        className={clsx(
+          leaving ? 'anim-leave-slide' : 'anim-slide',
+          'relative flex h-full w-full max-w-[600px] flex-col border-l border-line bg-surface shadow-2xl',
+        )}
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-line px-5">
           <h2 className="text-[14px] font-medium">{trade ? t('form.editTitle', { n: trade.n }) : t('form.newTitle')}</h2>
@@ -419,7 +430,7 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
                 if (!ok) return
                 try {
                   await remove(trade)
-                  onClose()
+                  finish()
                 } catch (e) {
                   setError(e instanceof Error ? e.message : String(e))
                 }

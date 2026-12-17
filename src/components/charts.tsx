@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { usePrefs } from '../state'
 import type { EquityPoint, MonthBucket } from '../lib/stats'
+import { prefersReducedMotion } from '../lib/motion'
 import { fmtDate, fmtMonth, fmtPct, fmtR } from '../lib/format'
 
 const axis = { stroke: 'var(--faint)', fontSize: 11, tickLine: false, axisLine: false } as const
@@ -58,7 +59,9 @@ export function EquityChart({ data }: { data: EquityPoint[] }) {
               strokeWidth={2}
               fill="var(--chart-fill)"
               activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2, fill: 'var(--chart-line)' }}
-              isAnimationActive={false}
+              isAnimationActive={!prefersReducedMotion()}
+              animationDuration={900}
+              animationEasing="ease-out"
             />
           </AreaChart>
         </ResponsiveContainer>
@@ -69,7 +72,7 @@ export function EquityChart({ data }: { data: EquityPoint[] }) {
             <XAxis dataKey="i" {...axis} hide />
             <YAxis {...axis} tickFormatter={(v) => fmtR(v)} width={52} tickCount={2} domain={['dataMin', 0]} />
             <Tooltip cursor={{ stroke: 'var(--line-strong)', strokeWidth: 1 }} content={() => null} />
-            <Area type="stepAfter" dataKey="drawdown" stroke="var(--neg)" strokeWidth={1.5} fill="var(--neg)" fillOpacity={0.12} isAnimationActive={false} activeDot={false} />
+            <Area type="stepAfter" dataKey="drawdown" stroke="var(--neg)" strokeWidth={1.5} fill="var(--neg)" fillOpacity={0.12} isAnimationActive={!prefersReducedMotion()} animationDuration={900} animationEasing="ease-out" activeDot={false} />
           </AreaChart>
         </ResponsiveContainer>
       </div>
@@ -120,7 +123,7 @@ export function MonthlyChart({ data }: { data: MonthBucket[] }) {
               )
             }}
           />
-          <Bar dataKey="r" shape={SignedBar} isAnimationActive={false} maxBarSize={36}>
+          <Bar dataKey="r" shape={SignedBar} isAnimationActive={!prefersReducedMotion()} animationDuration={600} animationEasing="ease-out" maxBarSize={36}>
             {data.map((d) => (
               <Cell key={d.month} fill={d.r >= 0 ? 'var(--pos)' : 'var(--neg)'} />
             ))}

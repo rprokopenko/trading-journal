@@ -104,6 +104,58 @@ body {
 }
 .anim-pop { animation: pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 
+/* ---- Motion. One easing for everything that arrives; short, never bouncy. */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes rise {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes slide-out {
+  to { transform: translateX(24px); opacity: 0; }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+/* SVG line drawn from start to end; the path needs pathLength="1". */
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+/* In the components layer so Tailwind utilities (e.g. [animation-delay:…]) can tune them. */
+@layer components {
+  .anim-rise { animation: rise 420ms var(--ease-out) backwards; }
+  .anim-leave-slide { animation: slide-out 160ms ease-in forwards; }
+  .anim-leave-fade { animation: fade-out 160ms ease-in forwards; }
+  .anim-grow-x { animation: grow-x 700ms var(--ease-out) backwards; }
+
+  .anim-draw { stroke-dasharray: 1; animation: draw 1400ms var(--ease-out) 250ms backwards; }
+  .anim-fill { animation: fade-in 900ms ease-out 700ms backwards; }
+
+  /* Page sections arrive one after another. */
+  .stagger > * { animation: rise 460ms var(--ease-out) backwards; }
+  .stagger > :nth-child(2) { animation-delay: 50ms; }
+  .stagger > :nth-child(3) { animation-delay: 100ms; }
+  .stagger > :nth-child(4) { animation-delay: 150ms; }
+  .stagger > :nth-child(5) { animation-delay: 200ms; }
+  .stagger > :nth-child(n + 6) { animation-delay: 240ms; }
+}
+
+/* Respect the system "reduce motion" setting: keep state changes, drop the movement. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
 /* iOS Safari zooms the page into any field under 16px on focus; phones get 16px fields. */
 @media (max-width: 639px) and (hover: none) {
   input,

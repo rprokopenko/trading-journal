@@ -83,7 +83,7 @@ export default function CalendarPage() {
   const selTrades = sel ? [...sel.closed, ...sel.missed].sort((a, b) => a.n - b.n) : []
 
   return (
-    <div className="space-y-4">
+    <div className="stagger space-y-4">
       <section className="rounded-xl border border-line bg-surface p-3 sm:p-5">
         <header className="mb-4 flex flex-wrap items-center gap-3">
           <Button variant="outline" onClick={() => (setMonth(today.slice(0, 7)), setSelected(today))}>

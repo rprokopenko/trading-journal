@@ -11,12 +11,26 @@ import { EquityChart, MonthlyChart } from '../components/charts'
 import { EmptyState } from '../components/EmptyState'
 import { MultiSelect } from '../components/Dropdown'
 import TradeDrawer from '../components/TradeDrawer'
+import { useCountUp } from '../lib/motion'
 
-function Kpi({ label, value, sub, valueClass }: { label: string; value: string; sub?: ReactNode; valueClass?: string }) {
+function Kpi({
+  label,
+  n,
+  fmt,
+  sub,
+  valueClass,
+}: {
+  label: string
+  n: number | null
+  fmt(n: number | null): string
+  sub?: ReactNode
+  valueClass?: string
+}) {
+  const shown = useCountUp(n ?? 0)
   return (
     <div className="min-w-0 px-4 py-3.5 sm:px-5 sm:py-4 max-sm:last:col-span-2">
       <div className="text-[12px] text-muted">{label}</div>
-      <div className={clsx('num mt-1 text-[22px] leading-none sm:text-[24px] tracking-tight', valueClass)}>{value}</div>
+      <div className={clsx('num mt-1 text-[22px] leading-none sm:text-[24px] tracking-tight', valueClass)}>{n === null ? fmt(null) : fmt(shown)}</div>
       {sub && <div className="num mt-2 truncate text-[11px] text-faint">{sub}</div>}
     </div>
   )
@@ -54,7 +68,7 @@ function Breakdown({ rows, total }: { rows: GroupRow[]; total?: { label: string;
                 <div className="relative hidden h-1.5 flex-1 sm:block">
                   <div className="absolute inset-y-0 left-1/2 w-px bg-line-strong" />
                   <div
-                    className={clsx('absolute inset-y-0 rounded-full', r.netR >= 0 ? 'left-1/2 bg-pos' : 'right-1/2 bg-neg')}
+                    className={clsx('anim-grow-x absolute inset-y-0 rounded-full', r.netR >= 0 ? 'left-1/2 origin-left bg-pos' : 'right-1/2 origin-right bg-neg')}
                     style={{ width: `${(Math.abs(r.netR) / max) * 50}%` }}
                   />
                 </div>
@@ -176,13 +190,13 @@ export default function Overview() {
   )
 
   return (
-    <div className="space-y-4">
+    <div className="stagger space-y-4">
       <section className="grid grid-cols-2 divide-line rounded-xl border border-line bg-surface sm:grid-cols-3 lg:grid-cols-5 lg:divide-x [&>*]:border-line max-lg:[&>*]:border-b">
-        <Kpi label={t('kpi.netR')} value={fmtR(s.netR)} valueClass={tone(s.netR)} sub={t('kpi.wl', { w: s.wins, l: s.losses, b: s.breakeven })} />
-        <Kpi label={t('kpi.winRate')} value={fmtPct(s.winRate)} sub={t('kpi.streaks', { w: s.bestWinStreak, l: s.worstLossStreak })} />
-        <Kpi label={t('kpi.avgWin')} value={fmtR(s.avgWin)} valueClass={tone(s.avgWin)} />
-        <Kpi label={t('kpi.maxDd')} value={s.maxDrawdown ? fmtR(-s.maxDrawdown) : '0R'} valueClass={s.maxDrawdown ? 'text-neg' : ''} />
-        <Kpi label={t('kpi.trades')} value={String(s.closed)} sub={t('kpi.missedSub', { m: s.missed })} />
+        <Kpi label={t('kpi.netR')} n={s.netR} fmt={fmtR} valueClass={tone(s.netR)} sub={t('kpi.wl', { w: s.wins, l: s.losses, b: s.breakeven })} />
+        <Kpi label={t('kpi.winRate')} n={s.winRate} fmt={fmtPct} sub={t('kpi.streaks', { w: s.bestWinStreak, l: s.worstLossStreak })} />
+        <Kpi label={t('kpi.avgWin')} n={s.avgWin} fmt={fmtR} valueClass={tone(s.avgWin)} />
+        <Kpi label={t('kpi.maxDd')} n={-s.maxDrawdown} fmt={(v) => (v ? fmtR(v) : '0R')} valueClass={s.maxDrawdown ? 'text-neg' : ''} />
+        <Kpi label={t('kpi.trades')} n={s.closed} fmt={(v) => String(Math.round(v ?? 0))} sub={t('kpi.missedSub', { m: s.missed })} />
       </section>
 
       <Card title={t('chart.equity')} sub={t('chart.equitySub')} action={viewToggle(eqView, setEqView)}>

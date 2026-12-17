@@ -12,7 +12,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       {...props}
       className={clsx(
-        'inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-50 disabled:pointer-events-none select-none',
+        'inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[color,background-color,opacity,transform] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none select-none',
         size === 'sm' ? 'h-7 px-2.5 text-[13px]' : 'h-8 px-3 text-[13px]',
         variant === 'primary' && 'bg-accent text-accent-fg hover:opacity-90',
         variant === 'ghost' && 'text-muted hover:text-fg hover:bg-raised',

@@ -156,7 +156,7 @@ export default function JournalPage() {
   )
 
   return (
-    <div>
+    <div className="stagger">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 basis-full sm:basis-auto sm:max-w-80">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />

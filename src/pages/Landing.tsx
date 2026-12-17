@@ -7,6 +7,7 @@ import { Logo } from '../components/Logo'
 import { Button } from '../components/ui'
 import { buildDemoTrades } from '../lib/demo'
 import { equityCurve, numberTrades, summarize } from '../lib/stats'
+import { useCountUp } from '../lib/motion'
 import { fmtPct, fmtR } from '../lib/format'
 
 function GoogleMark() {
@@ -38,22 +39,25 @@ function Preview() {
   return (
     <div className="rounded-xl border border-line bg-surface">
       <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
-        {[
-          [t('kpi.netR'), fmtR(s.netR)],
-          [t('kpi.winRate'), fmtPct(s.winRate)],
-          [t('kpi.avgWin'), fmtR(s.avgWin)],
-        ].map(([k, v]) => (
-          <div key={k} className="min-w-0 px-3 py-3 sm:px-4">
-            <div className="truncate text-[11px] text-muted">{k}</div>
-            <div className="num mt-0.5 text-[18px]">{v}</div>
-          </div>
-        ))}
+        <PreviewStat label={t('kpi.netR')} n={s.netR} fmt={fmtR} />
+        <PreviewStat label={t('kpi.winRate')} n={s.winRate} fmt={fmtPct} />
+        <PreviewStat label={t('kpi.avgWin')} n={s.avgWin} fmt={fmtR} />
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label={t('chart.equity')}>
         <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--line)" strokeDasharray="3 4" />
-        <path d={`${line}L${W},${H}L0,${H}Z`} fill="var(--chart-fill)" />
-        <path d={line} fill="none" stroke="var(--chart-line)" strokeWidth="1.6" strokeLinejoin="round" />
+        <path className="anim-fill" d={`${line}L${W},${H}L0,${H}Z`} fill="var(--chart-fill)" />
+        <path className="anim-draw" pathLength={1} d={line} fill="none" stroke="var(--chart-line)" strokeWidth="1.6" strokeLinejoin="round" />
       </svg>
+    </div>
+  )
+}
+
+function PreviewStat({ label, n, fmt }: { label: string; n: number | null; fmt(n: number | null): string }) {
+  const shown = useCountUp(n ?? 0, 1200)
+  return (
+    <div className="min-w-0 px-3 py-3 sm:px-4">
+      <div className="truncate text-[11px] text-muted">{label}</div>
+      <div className="num mt-0.5 text-[18px]">{n === null ? fmt(null) : fmt(shown)}</div>
     </div>
   )
 }
@@ -86,7 +90,7 @@ export default function Landing() {
       </header>
 
       <main className="grid flex-1 items-center gap-14 py-16 lg:grid-cols-[1fr_520px]">
-        <div>
+        <div className="stagger">
           <h1 className="text-[44px] leading-[1.05] font-semibold tracking-[-0.035em] whitespace-pre-line sm:text-[56px]">{t('landing.title')}</h1>
           <p className="mt-5 max-w-[520px] text-[15px] leading-relaxed text-muted">{t('landing.sub')}</p>
           <div className="mt-8 flex flex-wrap gap-2.5">
@@ -106,10 +110,12 @@ export default function Landing() {
           <p className="mt-3 text-[12px] text-faint">{cloudEnabled ? t('landing.demoNote') : t('landing.noCloud')}</p>
           {error && <p className="mt-2 text-[12px] text-neg">{error}</p>}
         </div>
-        <Preview />
+        <div className="anim-rise [animation-delay:150ms]">
+          <Preview />
+        </div>
       </main>
 
-      <section className="grid gap-8 border-t border-line py-10 sm:grid-cols-3">
+      <section className="stagger grid gap-8 border-t border-line py-10 sm:grid-cols-3 [&>*]:[animation-delay:350ms]">
         {(['1', '2', '3'] as const).map((n) => (
           <div key={n}>
             <h3 className="text-[13px] font-medium">{t(`landing.f${n}`)}</h3>

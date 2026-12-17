@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { CalendarDays, LayoutDashboard, List, LogOut, Moon, RotateCcw, Sun } from 'lucide-react'
@@ -16,7 +17,20 @@ export default function Shell() {
   const symbols = distinctValues(trades, (x) => [x.symbol])
   const confirm = useConfirm()
   // The calendar pages by month itself, so a date range there would only hide trades.
-  const showRange = !useLocation().pathname.startsWith('/app/calendar')
+  const { pathname } = useLocation()
+  const showRange = !pathname.startsWith('/app/calendar')
+
+  // One highlight that glides to the active tab instead of jumping.
+  const navRef = useRef<HTMLElement>(null)
+  const [pill, setPill] = useState<{ left: number; width: number } | null>(null)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')
+      setPill(el ? { left: el.offsetLeft, width: el.offsetWidth } : null)
+    }
+    measure()
+    document.fonts?.ready.then(measure)
+  }, [pathname, lang])
 
   const avatar = user?.user_metadata?.avatar_url as string | undefined
   const name = (user?.user_metadata?.full_name as string | undefined) ?? user?.email ?? t('nav.demo')
@@ -34,14 +48,21 @@ export default function Shell() {
           <NavLink to="/app" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
             <Logo /> Ledger
           </NavLink>
-          <nav className="hidden items-center gap-1 sm:flex">
+          <nav ref={navRef} className="relative hidden items-center gap-1 sm:flex">
+            {pill && (
+              <span
+                aria-hidden
+                className="absolute inset-y-0 rounded-md bg-raised transition-[left,width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                style={{ left: pill.left, width: pill.width }}
+              />
+            )}
             {links.map((l) => (
               <NavLink
                 key={l.to}
                 to={l.to}
                 end={l.end}
                 className={({ isActive }) =>
-                  clsx('rounded-md px-2.5 py-1 text-[13px] font-medium transition-colors', isActive ? 'bg-raised text-fg' : 'text-muted hover:text-fg')
+                  clsx('relative rounded-md px-2.5 py-1 text-[13px] font-medium transition-colors', isActive ? 'text-fg' : 'text-muted hover:text-fg')
                 }
               >
                 {l.label}
@@ -138,7 +159,7 @@ export default function Shell() {
             to={l.to}
             end={l.end}
             className={({ isActive }) =>
-              clsx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium', isActive ? 'text-fg' : 'text-faint')
+              clsx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition-colors [&>svg]:transition-transform [&>svg]:duration-300', isActive ? 'text-fg [&>svg]:-translate-y-px [&>svg]:scale-110' : 'text-faint')
             }
           >
             <l.icon size={18} strokeWidth={1.8} />
