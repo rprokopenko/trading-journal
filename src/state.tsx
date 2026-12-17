@@ -1,0 +1,258 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { User } from '@supabase/supabase-js'
+import { supabase, cloudEnabled } from './lib/supabase'
+import { cloudRepo, demoRepo, resetDemo, type Repo } from './lib/repo'
+import { translate, type Key, type Lang } from './lib/i18n'
+import type { NumberedTrade, Trade, TradeInput } from './lib/types'
+import { numberTrades } from './lib/stats'
+import { rangeBounds, type Range } from './lib/period'
+import type { ImportItem } from './lib/notion'
+
+/* ---------------------------------------------------------------- prefs --- */
+
+type Theme = 'dark' | 'light'
+interface Prefs {
+  lang: Lang
+  setLang(l: Lang): void
+  theme: Theme
+  toggleTheme(): void
+  t(key: Key, vars?: Record<string, string | number>): string
+}
+const PrefsCtx = createContext<Prefs>(null!)
+export const usePrefs = () => useContext(PrefsCtx)
+
+function initialLang(): Lang {
+  const saved = localStorage.getItem('lang')
+  if (saved === 'en' || saved === 'ru') return saved
+  return navigator.language.toLowerCase().startsWith('ru') || navigator.language.toLowerCase().startsWith('uk') ? 'ru' : 'en'
+}
+
+export function PrefsProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(initialLang)
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('theme') === 'light' ? 'light' : 'dark'))
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('theme', theme)
+  }, [theme])
+  useEffect(() => {
+    document.documentElement.lang = lang
+    localStorage.setItem('lang', lang)
+  }, [lang])
+
+  const value = useMemo<Prefs>(
+    () => ({
+      lang,
+      setLang: setLangState,
+      theme,
+      toggleTheme: () => setTheme((x) => (x === 'dark' ? 'light' : 'dark')),
+      t: (key, vars) => translate(lang, key, vars),
+    }),
+    [lang, theme],
+  )
+  return <PrefsCtx.Provider value={value}>{children}</PrefsCtx.Provider>
+}
+
+/* ----------------------------------------------------------------- auth --- */
+
+type Mode = 'loading' | 'signed-out' | 'cloud' | 'demo'
+interface Auth {
+  mode: Mode
+  user: User | null
+  signInWithGoogle(): Promise<void>
+  enterDemo(): void
+  signOut(): Promise<void>
+}
+const AuthCtx = createContext<Auth>(null!)
+export const useAuth = () => useContext(AuthCtx)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null)
+  const [ready, setReady] = useState(!cloudEnabled)
+  const [demo, setDemo] = useState(() => sessionStorage.getItem('demo') === '1')
+
+  useEffect(() => {
+    if (!supabase) return
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null)
+      setReady(true)
+    })
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null))
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  const value = useMemo<Auth>(() => {
+    const mode: Mode = !ready ? 'loading' : user ? 'cloud' : demo ? 'demo' : 'signed-out'
+    return {
+      mode,
+      user,
+      async signInWithGoogle() {
+        if (!supabase) return
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: `${window.location.origin}/app` },
+        })
+        if (error) throw error
+      },
+      enterDemo() {
+        sessionStorage.setItem('demo', '1')
+        setDemo(true)
+      },
+      async signOut() {
+        sessionStorage.removeItem('demo')
+        setDemo(false)
+        if (supabase && user) await supabase.auth.signOut()
+      },
+    }
+  }, [ready, user, demo])
+
+  return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>
+}
+
+/* -------------------------------------------------------------- journal --- */
+
+export type { Range } from './lib/period'
+export interface Filters {
+  range: Range
+  from: string | null // custom range only
+  to: string | null
+  symbol: string // '' = all
+  direction: '' | 'long' | 'short'
+}
+
+export type TagField = 'setups' | 'move_types'
+
+interface Journal {
+  repo: Repo
+  trades: NumberedTrade[] // every trade, numbered
+  filtered: NumberedTrade[] // after global filters
+  loading: boolean
+  error: string | null
+  filters: Filters
+  setFilters(f: Filters): void
+  save(input: TradeInput, id?: string): Promise<Trade>
+  remove(trade: Trade): Promise<void>
+  importMany(inputs: TradeInput[]): Promise<number>
+  importItems(items: ImportItem[], onProgress?: (done: number, total: number) => void): Promise<number>
+  removeAll(): Promise<void>
+  /** Rename a setup / move type in every trade that has it (to = null deletes it everywhere). Returns trades changed. */
+  retag(field: TagField, from: string, to: string | null): Promise<number>
+  resetDemoData(): Promise<void>
+}
+const JournalCtx = createContext<Journal>(null!)
+export const useJournal = () => useContext(JournalCtx)
+
+function inRange(t: Trade, f: Filters) {
+  const [from, to] = rangeBounds(f.range, f.from, f.to)
+  // Same rule as the charts and calendar: a trade belongs to the day it closed.
+  const d = t.closed_at ?? t.opened_at ?? t.created_at.slice(0, 10)
+  return (!from || d >= from) && (!to || d <= to)
+}
+
+export function JournalProvider({ children }: { children: ReactNode }) {
+  const { mode, user } = useAuth()
+  const repo = useMemo(() => (mode === 'cloud' && user ? cloudRepo(user.id) : demoRepo()), [mode, user])
+  const [raw, setRaw] = useState<Trade[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [filters, setFilters] = useState<Filters>({ range: 'all', from: null, to: null, symbol: '', direction: '' })
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      setRaw(await repo.list())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [repo])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const trades = useMemo(() => numberTrades(raw), [raw])
+  const filtered = useMemo(
+    () =>
+      trades.filter(
+        (t) =>
+          inRange(t, filters) &&
+          (!filters.symbol || t.symbol === filters.symbol) &&
+          (!filters.direction || t.direction === filters.direction),
+      ),
+    [trades, filters],
+  )
+
+  const value = useMemo<Journal>(
+    () => ({
+      repo,
+      trades,
+      filtered,
+      loading,
+      error,
+      filters,
+      setFilters,
+      async save(input, id) {
+        const saved = id ? await repo.update(id, input) : await repo.create(input)
+        setRaw((xs) => (id ? xs.map((x) => (x.id === id ? saved : x)) : [...xs, saved]))
+        return saved
+      },
+      async remove(trade) {
+        await repo.remove(trade.id)
+        await repo.removeScreenshots(trade.screenshots).catch(() => {})
+        setRaw((xs) => xs.filter((x) => x.id !== trade.id))
+      },
+      async importMany(inputs) {
+        const created: Trade[] = []
+        for (const input of inputs) created.push(await repo.create(input))
+        setRaw((xs) => [...xs, ...created])
+        return created.length
+      },
+      async importItems(items, onProgress) {
+        const created: Trade[] = []
+        try {
+          for (const [i, { input, images }] of items.entries()) {
+            const screenshots: string[] = []
+            for (const img of images) screenshots.push(await repo.uploadScreenshot(img))
+            created.push(await repo.create({ ...input, screenshots: [...input.screenshots, ...screenshots] }))
+            onProgress?.(i + 1, items.length)
+          }
+        } finally {
+          setRaw((xs) => [...xs, ...created])
+        }
+        return created.length
+      },
+      async removeAll() {
+        for (const t of raw) {
+          await repo.remove(t.id)
+          await repo.removeScreenshots(t.screenshots).catch(() => {})
+        }
+        setRaw([])
+      },
+      async retag(field, from, to) {
+        const changed: Trade[] = []
+        for (const t of raw) {
+          if (!t[field].includes(from)) continue
+          const next: string[] = []
+          for (const v of t[field]) {
+            const nv = v === from ? to : v
+            if (nv && !next.some((x) => x.toLowerCase() === nv.toLowerCase())) next.push(nv)
+          }
+          changed.push(await repo.update(t.id, { [field]: next }))
+        }
+        const byId = new Map(changed.map((x) => [x.id, x]))
+        setRaw((xs) => xs.map((x) => byId.get(x.id) ?? x))
+        return changed.length
+      },
+      async resetDemoData() {
+        await resetDemo()
+        await load()
+      },
+    }),
+    [repo, raw, trades, filtered, loading, error, filters, load],
+  )
+
+  return <JournalCtx.Provider value={value}>{children}</JournalCtx.Provider>
+}
