@@ -22,6 +22,11 @@ create table if not exists public.trades (
 
 create index if not exists trades_user_opened_idx on public.trades (user_id, opened_at);
 
+-- New Supabase projects may not expose new tables to the API by default.
+-- Signed-in users get table access here; RLS below still limits them to their own rows.
+grant select, insert, update, delete on public.trades to authenticated;
+revoke all on public.trades from anon;
+
 -- Row Level Security: every user sees and changes only their own rows.
 alter table public.trades enable row level security;
 
@@ -35,7 +40,7 @@ create policy "trades: owner insert" on public.trades for insert with check (aut
 create policy "trades: owner update" on public.trades for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "trades: owner delete" on public.trades for delete using (auth.uid() = user_id);
 
-create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
+create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
 begin new.updated_at = now(); return new; end $$;
 
 drop trigger if exists trades_touch on public.trades;
