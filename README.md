@@ -2,9 +2,11 @@
 
 A trading journal I built for my own trading. Every trade is logged in R (multiples of the risk taken), so results are comparable regardless of position size.
 
-**Demo:** _link coming soon_. You can try it without an account; the demo data stays in your browser.
+**Live demo: [trading-journal-phi-six.vercel.app](https://trading-journal-phi-six.vercel.app)** · No account needed. Click *Explore the demo*; sample data stays in your browser.
 
-<!-- screenshot: docs/overview.png -->
+![Overview](docs/overview.png)
+
+![Journal](docs/journal.png)
 
 ## What it does
 
