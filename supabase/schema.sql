@@ -22,6 +22,39 @@ create table if not exists public.trades (
 
 create index if not exists trades_user_opened_idx on public.trades (user_id, opened_at);
 
+-- Sanity limits, enforced by the database so they hold even for requests that skip the app.
+create or replace function public.tags_ok(tags text[], max_len int) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(bool_and(length(t) between 1 and max_len), true) from unnest(tags) as t
+$$;
+
+alter table public.trades drop constraint if exists trades_limits;
+alter table public.trades add constraint trades_limits check (
+  length(symbol) <= 32
+  and length(notes) <= 20000
+  and cardinality(setups) <= 30 and public.tags_ok(setups, 80)
+  and cardinality(move_types) <= 10 and public.tags_ok(move_types, 40)
+  and cardinality(screenshots) <= 30 and public.tags_ok(screenshots, 200)
+  and (potential_rr is null or potential_rr between -1000 and 1000)
+  and (rr is null or rr between -1000 and 1000)
+  and (opened_at is null or opened_at between date '1990-01-01' and date '2100-01-01')
+  and (closed_at is null or closed_at between date '1990-01-01' and date '2100-01-01')
+);
+
+-- At most 10 000 trades per account.
+create or replace function public.trades_quota() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if (select count(*) from public.trades where user_id = new.user_id) >= 10000 then
+    raise exception 'Trade limit reached (10 000 per account)';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists trades_quota on public.trades;
+create trigger trades_quota before insert on public.trades
+  for each row execute function public.trades_quota();
+
 -- New Supabase projects may not expose new tables to the API by default.
 -- Signed-in users get table access here; RLS below still limits them to their own rows.
 grant select, insert, update, delete on public.trades to authenticated;
@@ -50,7 +83,7 @@ create trigger trades_touch before update on public.trades
 -- Private bucket for chart screenshots. Files live under "<user_id>/...".
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('screenshots', 'screenshots', false, 10485760, array['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
-on conflict (id) do nothing;
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "screenshots: owner read" on storage.objects;
 drop policy if exists "screenshots: owner write" on storage.objects;
@@ -58,7 +91,13 @@ drop policy if exists "screenshots: owner delete" on storage.objects;
 
 create policy "screenshots: owner read" on storage.objects for select
   using (bucket_id = 'screenshots' and (storage.foldername(name))[1] = auth.uid()::text);
+-- Uploads only into your own folder, at most 3 000 files per account.
 create policy "screenshots: owner write" on storage.objects for insert
-  with check (bucket_id = 'screenshots' and (storage.foldername(name))[1] = auth.uid()::text);
+  with check (
+    bucket_id = 'screenshots'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and (select count(*) from storage.objects o
+         where o.bucket_id = 'screenshots' and (storage.foldername(o.name))[1] = auth.uid()::text) < 3000
+  );
 create policy "screenshots: owner delete" on storage.objects for delete
   using (bucket_id = 'screenshots' and (storage.foldername(name))[1] = auth.uid()::text);

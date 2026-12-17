@@ -51,3 +51,22 @@ export function migrateTrade(raw: Trade & { comment?: string | null; result: str
   if (!RESULTS.includes(result)) result = t.rr === null ? 'missed' : t.rr > 0 ? 'take' : t.rr < 0 ? 'loss' : 'breakeven'
   return { ...t, notes, result }
 }
+
+/** Same limits as the `trades_limits` check in supabase/schema.sql, applied before saving so imports never trip it. */
+export const LIMITS = { symbol: 32, notes: 20000, setups: 30, setupLen: 80, moves: 10, moveLen: 40, screenshots: 30 } as const
+
+const clampTags = (tags: string[] | undefined, count: number, len: number) =>
+  tags?.map((t) => t.trim().slice(0, len)).filter(Boolean).slice(0, count)
+const clampR = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? v : Math.max(-1000, Math.min(1000, v)))
+
+export function clampInput<T extends Partial<TradeInput>>(input: T): T {
+  const out = { ...input }
+  if (out.symbol !== undefined) out.symbol = out.symbol.slice(0, LIMITS.symbol)
+  if (out.notes !== undefined) out.notes = out.notes.slice(0, LIMITS.notes)
+  if (out.setups) out.setups = clampTags(out.setups, LIMITS.setups, LIMITS.setupLen)
+  if (out.move_types) out.move_types = clampTags(out.move_types, LIMITS.moves, LIMITS.moveLen)
+  if (out.screenshots) out.screenshots = out.screenshots.slice(0, LIMITS.screenshots)
+  if ('rr' in out) out.rr = clampR(out.rr)
+  if ('potential_rr' in out) out.potential_rr = clampR(out.potential_rr)
+  return out
+}

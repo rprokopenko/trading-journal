@@ -19,7 +19,8 @@ export function toCsv(trades: Trade[]) {
     t.setups.join(', '),
     t.notes,
   ])
-  return Papa.unparse({ fields: HEADERS, data: rows })
+  // escapeFormulae: text such as "=HYPERLINK(...)" in notes must not run as a formula when opened in Excel.
+  return Papa.unparse({ fields: HEADERS, data: rows }, { escapeFormulae: true })
 }
 
 // Header aliases so a Notion export (or any reasonable spreadsheet) imports as-is.

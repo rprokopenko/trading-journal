@@ -117,6 +117,7 @@ export default function TagInput({
               setOpen(false)
             }
           }}
+          maxLength={80}
           placeholder={value.length ? '' : placeholder}
           className="h-6 min-w-24 flex-1 bg-transparent px-1 text-[13px] placeholder:text-faint focus:outline-none focus-visible:outline-none"
         />
@@ -144,6 +145,7 @@ export default function TagInput({
                 <div key={o} className="flex items-center gap-1 rounded-md bg-raised px-1 py-0.5">
                   <input
                     autoFocus
+                    maxLength={80}
                     value={editing.to}
                     disabled={busy}
                     onChange={(e) => setEditing({ from: o, to: e.target.value })}

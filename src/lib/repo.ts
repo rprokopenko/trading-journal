@@ -1,6 +1,6 @@
 import { createStore, get, set, del, keys } from 'idb-keyval'
 import { supabase } from './supabase'
-import { migrateTrade, type Trade, type TradeInput } from './types'
+import { clampInput, migrateTrade, type Trade, type TradeInput } from './types'
 import { buildDemoTrades } from './demo'
 
 /** Storage-agnostic access to a user's journal. */
@@ -39,12 +39,12 @@ export function cloudRepo(userId: string): Repo {
       return (data ?? []).map(normalize)
     },
     async create(input) {
-      const { data, error } = await db.from('trades').insert(input).select(COLUMNS).single()
+      const { data, error } = await db.from('trades').insert(clampInput(input)).select(COLUMNS).single()
       if (error) throw error
       return normalize(data)
     },
     async update(id, patch) {
-      const { data, error } = await db.from('trades').update(patch).eq('id', id).select(COLUMNS).single()
+      const { data, error } = await db.from('trades').update(clampInput(patch)).eq('id', id).select(COLUMNS).single()
       if (error) throw error
       return normalize(data)
     },
@@ -114,14 +114,14 @@ export function demoRepo(): Repo {
     list: readAll,
     async create(input) {
       const trades = await readAll()
-      const trade: Trade = { ...input, id: uid(), created_at: new Date().toISOString() }
+      const trade: Trade = { ...clampInput(input), id: uid(), created_at: new Date().toISOString() }
       await set(TRADES_KEY, [...trades, trade], store)
       return trade
     },
     async update(id, patch) {
       const trades = await readAll()
       let updated: Trade | undefined
-      const next = trades.map((t) => (t.id === id ? (updated = { ...t, ...patch }) : t))
+      const next = trades.map((t) => (t.id === id ? (updated = { ...t, ...clampInput(patch) }) : t))
       if (!updated) throw new Error('Trade not found')
       await set(TRADES_KEY, next, store)
       return updated

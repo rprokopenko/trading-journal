@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import clsx from 'clsx'
 import { ImagePlus, Loader2, Trash2, X } from 'lucide-react'
 import { useJournal, usePrefs, type TagField } from '../state'
-import { emptyTrade, RESULTS, type NumberedTrade, type Result, type TradeInput } from '../lib/types'
+import { emptyTrade, LIMITS, RESULTS, type NumberedTrade, type Result, type TradeInput } from '../lib/types'
 import { distinctValues } from '../lib/stats'
 import { Button, Segmented } from './ui'
 import TagInput, { type TagManager } from './TagInput'
@@ -42,6 +42,8 @@ function impliedR(result: Result, potential: number | null): number | null {
   return null
 }
 
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+
 export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade | null; onClose(): void }) {
   const { t } = usePrefs()
   const { repo, trades, save, remove, retag } = useJournal()
@@ -65,7 +67,10 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
   const [dragging, setDragging] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
   const uploadedHere = useRef<string[]>([])
+  const shotCount = useRef(0)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  shotCount.current = form.screenshots.length
 
   const set = <K extends keyof TradeInput>(k: K, v: TradeInput[K]) => setForm((f) => ({ ...f, [k]: v }))
   // Baseline for "unsaved changes": a rename/delete across trades also updates this trade in storage.
@@ -125,7 +130,10 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
 
   const upload = useCallback(
     async (files: File[]) => {
-      const images = files.filter((f) => f.type.startsWith('image/'))
+      // Same types and size the storage bucket accepts; anything else would only fail on upload.
+      const ok = files.filter((f) => IMAGE_TYPES.includes(f.type) && f.size <= 10 * 1024 * 1024)
+      if (ok.length < files.filter((f) => f.type.startsWith('image/')).length) setError(t('form.imageRejected'))
+      const images = ok.slice(0, Math.max(0, LIMITS.screenshots - shotCount.current))
       if (!images.length) return
       setUploading((n) => n + images.length)
       setError(null)
@@ -142,7 +150,7 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
         }
       }
     },
-    [repo],
+    [repo, t],
   )
 
   const close = useCallback(
@@ -234,7 +242,7 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
                 // Phones: don't throw the keyboard up the moment the form opens.
                 autoFocus={!trade && matchMedia('(hover: hover)').matches}
                 value={form.symbol}
-                onChange={(v) => set('symbol', v.toUpperCase())}
+                onChange={(v) => set('symbol', v.toUpperCase().slice(0, LIMITS.symbol))}
                 suggestions={symbols}
                 placeholder="EURUSD"
                 inputClassName={clsx(inputCls, 'font-medium uppercase')}
@@ -384,6 +392,7 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
 
           <Field label={t('form.notes')}>
             <textarea
+              maxLength={LIMITS.notes}
               value={form.notes}
               onChange={(e) => set('notes', e.target.value)}
               placeholder={t('form.notesPlaceholder')}
