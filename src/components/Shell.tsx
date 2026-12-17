@@ -1,0 +1,151 @@
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import clsx from 'clsx'
+import { CalendarDays, LayoutDashboard, List, LogOut, Moon, RotateCcw, Sun } from 'lucide-react'
+import { useAuth, useJournal, usePrefs } from '../state'
+import { Logo } from './Logo'
+import { Menu, MenuItem } from './ui'
+import { Dropdown } from './Dropdown'
+import { PeriodPicker } from './PeriodPicker'
+import { useConfirm } from './Confirm'
+import { distinctValues } from '../lib/stats'
+
+export default function Shell() {
+  const { t, theme, toggleTheme, lang, setLang } = usePrefs()
+  const { mode, user, signOut } = useAuth()
+  const { trades, filters, setFilters, resetDemoData } = useJournal()
+  const symbols = distinctValues(trades, (x) => [x.symbol])
+  const confirm = useConfirm()
+  // The calendar pages by month itself, so a date range there would only hide trades.
+  const showRange = !useLocation().pathname.startsWith('/app/calendar')
+
+  const avatar = user?.user_metadata?.avatar_url as string | undefined
+  const name = (user?.user_metadata?.full_name as string | undefined) ?? user?.email ?? t('nav.demo')
+
+  const links = [
+    { to: '/app', label: t('nav.overview'), end: true, icon: LayoutDashboard },
+    { to: '/app/journal', label: t('nav.journal'), icon: List },
+    { to: '/app/calendar', label: t('nav.calendar'), icon: CalendarDays },
+  ]
+
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-6 px-4 sm:px-5">
+          <NavLink to="/app" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+            <Logo /> Ledger
+          </NavLink>
+          <nav className="hidden items-center gap-1 sm:flex">
+            {links.map((l) => (
+              <NavLink
+                key={l.to}
+                to={l.to}
+                end={l.end}
+                className={({ isActive }) =>
+                  clsx('rounded-md px-2.5 py-1 text-[13px] font-medium transition-colors', isActive ? 'bg-raised text-fg' : 'text-muted hover:text-fg')
+                }
+              >
+                {l.label}
+              </NavLink>
+            ))}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-1.5">
+            {mode === 'demo' && (
+              <span className="mr-1 hidden rounded-full border border-line px-2 py-0.5 sm:inline text-[11px] font-medium tracking-wide text-muted uppercase">
+                {t('nav.demo')}
+              </span>
+            )}
+            <button
+              onClick={() => setLang(lang === 'en' ? 'ru' : 'en')}
+              className="num h-8 rounded-md px-2 text-[12px] text-muted hover:bg-raised hover:text-fg"
+              aria-label="Language"
+            >
+              {lang.toUpperCase()}
+            </button>
+            <button onClick={toggleTheme} className="grid size-8 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Theme">
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+            <Menu
+              trigger={
+                <button className="ml-1 grid size-8 place-items-center overflow-hidden rounded-full border border-line bg-raised text-[12px] font-medium" aria-label="Account">
+                  {avatar ? <img src={avatar} alt="" className="size-full object-cover" referrerPolicy="no-referrer" /> : name.slice(0, 1).toUpperCase()}
+                </button>
+              }
+            >
+              {(close) => (
+                <>
+                  <div className="px-2 py-1.5">
+                    <div className="truncate text-[13px] font-medium">{name}</div>
+                    {user?.email && <div className="truncate text-[12px] text-muted">{user.email}</div>}
+                  </div>
+                  <div className="my-1 h-px bg-line" />
+                  {mode === 'demo' && (
+                    <MenuItem
+                      onClick={async () => {
+                        close()
+                        if (await confirm({ title: t('nav.resetDemo'), body: t('nav.resetDemoBody'), confirmLabel: t('nav.reset'), danger: true }))
+                          resetDemoData()
+                      }}
+                    >
+                      <RotateCcw size={14} /> {t('nav.resetDemo')}
+                    </MenuItem>
+                  )}
+                  <MenuItem onClick={() => (close(), signOut())}>
+                    <LogOut size={14} /> {mode === 'demo' ? t('nav.exitDemo') : t('nav.signOut')}
+                  </MenuItem>
+                </>
+              )}
+            </Menu>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-[1320px] px-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2 py-3 sm:py-4">
+          {showRange && (
+            <PeriodPicker
+              range={filters.range}
+              from={filters.from}
+              to={filters.to}
+              onChange={(range, from, to) => setFilters({ ...filters, range, from, to })}
+            />
+          )}
+          <Dropdown
+            value={filters.symbol}
+            onChange={(v) => setFilters({ ...filters, symbol: v })}
+            options={[{ value: '', label: t('filter.symbol') }, ...symbols.map((s) => ({ value: s, label: s }))]}
+          />
+          <Dropdown<'' | 'long' | 'short'>
+            value={filters.direction}
+            onChange={(v) => setFilters({ ...filters, direction: v })}
+            options={[
+              { value: '', label: t('filter.direction') },
+              { value: 'long', label: `↗ ${t('dir.long')}` },
+              { value: 'short', label: `↘ ${t('dir.short')}` },
+            ]}
+          />
+        </div>
+        <main className="pb-24 sm:pb-16">
+          <Outlet />
+        </main>
+      </div>
+
+      {/* Phones: navigation as a bottom tab bar, within thumb reach. */}
+      <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
+        {links.map((l) => (
+          <NavLink
+            key={l.to}
+            to={l.to}
+            end={l.end}
+            className={({ isActive }) =>
+              clsx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium', isActive ? 'text-fg' : 'text-faint')
+            }
+          >
+            <l.icon size={18} strokeWidth={1.8} />
+            {l.label}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  )
+}
