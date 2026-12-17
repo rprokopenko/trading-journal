@@ -101,3 +101,9 @@ create policy "screenshots: owner write" on storage.objects for insert
   );
 create policy "screenshots: owner delete" on storage.objects for delete
   using (bucket_id = 'screenshots' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Keep-alive: free Supabase projects pause after 7 idle days. A scheduled GitHub
+-- Action calls this every 3 days. It touches no user data.
+create or replace function public.ping() returns text
+language sql stable set search_path = '' as $$ select 'pong' $$;
+grant execute on function public.ping() to anon;
