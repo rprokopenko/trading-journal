@@ -119,7 +119,7 @@ export default function Landing() {
       </section>
       <footer className="flex items-center justify-between border-t border-line py-5 text-[12px] text-faint">
         <span>Ledger</span>
-        <a href={import.meta.env.VITE_REPO_URL || "https://github.com/"} className="hover:text-fg" target="_blank" rel="noreferrer">
+        <a href={import.meta.env.VITE_REPO_URL || "https://github.com/rprokopenko/trading-journal"} className="hover:text-fg" target="_blank" rel="noreferrer">
           Source on GitHub
         </a>
       </footer>
