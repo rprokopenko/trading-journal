@@ -128,9 +128,12 @@ export interface Filters {
   hiddenTags: string[] // setups or move types unticked in the filter: trades carrying any of them are left out
 }
 
-/** False when the trade carries a hidden tag in its setups or move types. */
+/**
+ * False when the trade carries a hidden tag in its setups or move types. Missed trades always pass: they are
+ * counted apart from results, and the missed panel's "would be" line then reads against the filtered total.
+ */
 export function passesTags(t: Trade, hidden: string[]) {
-  return !hidden.some((g) => t.setups.includes(g) || t.move_types.includes(g))
+  return t.result === 'missed' || !hidden.some((g) => t.setups.includes(g) || t.move_types.includes(g))
 }
 
 export type TagField = 'setups' | 'move_types'
