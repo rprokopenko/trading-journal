@@ -15,7 +15,7 @@ export interface Trade {
   symbol: string
   opened_at: string | null // YYYY-MM-DD
   closed_at: string | null
-  direction: Direction
+  direction: Direction | null // null = not recorded
   result: Result
   potential_rr: number | null
   rr: number | null
@@ -34,7 +34,7 @@ export function emptyTrade(partial: Partial<TradeInput> = {}): TradeInput {
     symbol: '',
     opened_at: new Date().toISOString().slice(0, 10),
     closed_at: null,
-    direction: 'long',
+    direction: null,
     result: 'take',
     potential_rr: null,
     rr: null,

@@ -77,7 +77,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(data.session?.user ?? null)
       setReady(true)
     })
-    const { data } = supabase.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null))
+    // Supabase re-checks the session when the tab regains focus and hands back a fresh
+    // user object for the same person. Keep the old one then, or the journal reloads.
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => {
+      const next = session?.user ?? null
+      setUser((prev) => (prev?.id === next?.id ? prev : next))
+    })
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -172,7 +177,8 @@ function inRange(t: Trade, f: Filters) {
 
 export function JournalProvider({ children }: { children: ReactNode }) {
   const { mode, user } = useAuth()
-  const repo = useMemo(() => (mode === 'cloud' && user ? cloudRepo(user.id) : demoRepo()), [mode, user])
+  const userId = user?.id
+  const repo = useMemo(() => (mode === 'cloud' && userId ? cloudRepo(userId) : demoRepo()), [mode, userId])
   const [raw, setRaw] = useState<Trade[]>([])
   const [strategies, setStrategies] = useState<Strategy[]>([])
   const strategyKey = `strategy:${user?.id ?? 'demo'}`

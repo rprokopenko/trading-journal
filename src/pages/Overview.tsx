@@ -126,7 +126,7 @@ function MissedPanel({ trades, s, onOpen }: { trades: NumberedTrade[]; s: Summar
               <td className="w-px py-2 pr-3 whitespace-nowrap text-muted sm:pr-4">{fmtDate(x.opened_at, lang)}</td>
               <td className="w-px py-2 pr-4 font-medium">{x.symbol}</td>
               <td className="w-px py-2 pr-4 whitespace-nowrap text-muted max-sm:hidden">
-                {x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}
+                {x.direction ? <>{x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}</> : <span className="text-faint">—</span>}
               </td>
               <td className="max-w-0 truncate py-2 pr-4 text-muted">{x.notes.split('\n')[0] || x.setups.join(', ')}</td>
               <td className="num w-px py-2 pr-4 text-right whitespace-nowrap text-warn sm:pr-5">{fmtR(x.potential_rr)}</td>
@@ -162,7 +162,7 @@ export default function Overview() {
       ({
         setups: (x: Trade) => x.setups,
         move: (x: Trade) => x.move_types,
-        direction: (x: Trade) => [t(`dir.${x.direction}`)],
+        direction: (x: Trade) => [t(x.direction ? `dir.${x.direction}` : 'dir.none')],
         symbol: (x: Trade) => [x.symbol || '—'],
       })[dim],
     [dim, t],

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import clsx from 'clsx'
 import { ImagePlus, Loader2, Trash2, X } from 'lucide-react'
 import { ALL, useJournal, usePrefs, type TagField } from '../state'
-import { emptyTrade, LIMITS, RESULTS, type NumberedTrade, type Result, type TradeInput } from '../lib/types'
+import { emptyTrade, LIMITS, RESULTS, type Direction, type NumberedTrade, type Result, type TradeInput } from '../lib/types'
 import { distinctValues } from '../lib/stats'
 import { Button, Segmented } from './ui'
 import TagInput, { type TagManager } from './TagInput'
@@ -284,10 +284,13 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
 
           <div className="flex flex-wrap gap-x-6 gap-y-4">
             <div>
-              <div className="mb-1.5 text-[12px] text-muted">{t('form.direction')}</div>
-              <Segmented
-                value={form.direction}
-                onChange={(v) => set('direction', v)}
+              <div className="mb-1.5 text-[12px] text-muted">
+                {t('form.direction')} <span className="text-faint">· {t('form.optional')}</span>
+              </div>
+              {/* Optional: clicking the selected side again clears it. */}
+              <Segmented<Direction | ''>
+                value={form.direction ?? ''}
+                onChange={(v) => set('direction', v === form.direction || !v ? null : v)}
                 options={[
                   { value: 'long', label: `↗ ${t('dir.long')}` },
                   { value: 'short', label: `↘ ${t('dir.short')}` },

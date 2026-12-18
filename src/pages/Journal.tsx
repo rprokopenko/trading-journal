@@ -275,7 +275,7 @@ export default function JournalPage() {
                     <span className="font-medium">{x.symbol || '—'}</span>
                     {showStrategy && <span className="max-w-[110px] truncate text-[11px] text-faint">{strategyName(x.strategy_id)}</span>}
                     <span className="text-[12px] text-fg/70">
-                      {x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}
+                      {x.direction ? <>{x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}</> : <span className="text-faint">—</span>}
                     </span>
                     <ResultBadge result={x.result} />
                     <span className={clsx('num ml-auto text-[15px]', x.result === 'missed' ? 'text-warn' : tone(x.rr))}>
@@ -353,7 +353,7 @@ export default function JournalPage() {
                   </td>
                   <td className="px-3 py-2">
                     <span className="text-[12px] whitespace-nowrap text-fg/80">
-                      {x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}
+                      {x.direction ? <>{x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}</> : <span className="text-faint">—</span>}
                     </span>
                   </td>
                   <td className="px-3 py-2">

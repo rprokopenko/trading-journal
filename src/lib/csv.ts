@@ -11,7 +11,7 @@ export function toCsv(trades: NumberedTrade[], strategyName: (id: string) => str
     t.symbol,
     t.opened_at ?? '',
     t.closed_at ?? '',
-    t.direction,
+    t.direction ?? '',
     t.result,
     t.potential_rr ?? '',
     t.rr ?? '',
@@ -93,7 +93,8 @@ export function recordToTrade(row: Record<string, string>): TradeInput | null {
     symbol: g('symbol').trim().toUpperCase(),
     opened_at: parseDate(g('opened_at')),
     closed_at: parseDate(g('closed_at')),
-    direction: (dir.startsWith('s') || dir.includes('шорт') ? 'short' : 'long') as Direction,
+    // An empty or unknown cell stays empty rather than defaulting to long.
+    direction: (dir.startsWith('s') || dir.includes('шорт') ? 'short' : dir.startsWith('l') || dir.includes('лонг') ? 'long' : null) as Direction | null,
     result,
     potential_rr: parseNum(g('potential_rr')),
     rr: result === 'missed' ? null : rr,

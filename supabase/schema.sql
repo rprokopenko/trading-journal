@@ -7,7 +7,7 @@ create table if not exists public.trades (
   symbol        text not null default '',
   opened_at     date,
   closed_at     date,
-  direction     text not null default 'long' check (direction in ('long', 'short')),
+  direction     text check (direction in ('long', 'short')), -- null = not recorded
   result        text not null default 'take'
                 check (result in ('take', 'loss', 'breakeven', 'missed')),
   potential_rr  numeric,
@@ -21,6 +21,10 @@ create table if not exists public.trades (
 );
 
 create index if not exists trades_user_opened_idx on public.trades (user_id, opened_at);
+
+-- Direction is optional (older installs had it required, defaulting to long).
+alter table public.trades alter column direction drop not null;
+alter table public.trades alter column direction drop default;
 
 -- Strategies: every trade belongs to one. The (id, user_id) key lets trades
 -- reference only strategies of the same user.

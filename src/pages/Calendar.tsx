@@ -233,7 +233,7 @@ export default function CalendarPage() {
                   <td className="num w-px py-2 pr-3 pl-4 text-faint sm:pr-4 sm:pl-5">{x.n}</td>
                   <td className="w-px py-2 pr-4 font-medium">{x.symbol}</td>
                   <td className="w-px py-2 pr-4 whitespace-nowrap text-muted max-sm:hidden">
-                    {x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}
+                    {x.direction ? <>{x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}</> : <span className="text-faint">—</span>}
                   </td>
                   <td className="w-px py-2 pr-4">
                     <ResultBadge result={x.result} />
