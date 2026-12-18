@@ -1,11 +1,10 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import clsx from 'clsx'
-import { Check, ChevronsUpDown, Pencil, Plus, Settings2, Trash2 } from 'lucide-react'
+import { Check, ChevronsUpDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ALL, useJournal, usePrefs } from '../state'
 import { useOutside } from './Dropdown'
 import { useConfirm } from './Confirm'
-import { LIMITS, type Strategy } from '../lib/types'
-import { StrategySettingsDialog } from './StrategySettings'
+import { LIMITS } from '../lib/types'
 
 const row = 'group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px]'
 const iconBtn = 'grid size-6 place-items-center rounded text-faint hover:bg-surface hover:text-fg'
@@ -20,7 +19,6 @@ export function StrategySwitcher() {
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [configuring, setConfiguring] = useState<Strategy | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
   const close = useCallback(() => {
@@ -134,9 +132,6 @@ export function StrategySwitcher() {
                     <span className="num text-[12px] text-faint group-hover:hidden [@media(hover:none)]:hidden">{strategyCounts[s.id] ?? 0}</span>
                   </button>
                   <span className="hidden items-center group-hover:flex [@media(hover:none)]:flex">
-                    <button type="button" onClick={() => (setConfiguring(s), close())} className={iconBtn} aria-label={t('strat.settings')} title={t('strat.settings')}>
-                      <Settings2 size={12} />
-                    </button>
                     <button type="button" onClick={() => startEdit(s.id, s.name)} className={iconBtn} aria-label={t('strat.rename')} title={t('strat.rename')}>
                       <Pencil size={12} />
                     </button>
@@ -160,7 +155,6 @@ export function StrategySwitcher() {
           )}
         </div>
       )}
-      {configuring && <StrategySettingsDialog strategy={configuring} onClose={() => setConfiguring(null)} />}
     </div>
   )
 }

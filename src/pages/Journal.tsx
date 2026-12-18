@@ -13,7 +13,6 @@ import { useConfirm } from '../components/Confirm'
 import { ResultBadge } from '../components/ResultBadge'
 import { EmptyState } from '../components/EmptyState'
 import { Dropdown } from '../components/Dropdown'
-import { fmtMoney } from '../lib/money'
 import type { Key } from '../lib/i18n'
 
 type SortKey = 'n' | 'opened_at' | 'closed_at' | 'duration' | 'potential_rr' | 'rr'
@@ -44,10 +43,7 @@ function durationDays(x: { opened_at: string | null; closed_at: string | null })
 
 export default function JournalPage() {
   const { t, lang } = usePrefs()
-  const { filtered, trades, loading, error, importMany, importItems, removeAll, strategies, strategyId, exportBackup, planRestore, restore, moneyOf, currency } = useJournal()
-  const currencyOf = (id: string) => strategies.find((s) => s.id === id)?.settings.currency || '$'
-  // Money column whenever any visible trade's strategy has an account size and risk.
-  const showMoney = filtered.some((x) => moneyOf(x) !== null)
+  const { filtered, trades, loading, error, importMany, importItems, removeAll, strategies, strategyId, exportBackup, planRestore, restore } = useJournal()
   const backupRef = useRef<HTMLInputElement>(null)
   const strategyName = (id: string) => strategies.find((s) => s.id === id)?.name ?? ''
   // In the "all strategies" view each trade says which strategy it belongs to.
@@ -347,9 +343,8 @@ export default function JournalPage() {
                       {x.direction ? <>{x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}</> : <span className="text-faint">—</span>}
                     </span>
                     <ResultBadge result={x.result} />
-                    <span className={clsx('num ml-auto text-right text-[15px]', x.result === 'missed' ? 'text-warn' : tone(x.rr))}>
+                    <span className={clsx('num ml-auto text-[15px]', x.result === 'missed' ? 'text-warn' : tone(x.rr))}>
                       {x.result === 'missed' ? fmtR(x.potential_rr) : fmtR(x.rr)}
-                      {moneyOf(x) !== null && <span className="block text-[11px] text-muted">{fmtMoney(moneyOf(x), currencyOf(x.strategy_id))}</span>}
                     </span>
                   </div>
                   <div className="num mt-1 flex items-center gap-1.5 pl-8 text-[12px] text-muted">
@@ -397,7 +392,6 @@ export default function JournalPage() {
                 {th(null, t('col.result'))}
                 {th('potential_rr', t('col.potential'), 'text-right')}
                 {th('rr', t('col.rr'), 'text-right')}
-                {showMoney && th(null, t('col.money'), 'text-right')}
                 {th(null, t('col.move'))}
                 {th(null, t('col.setups'))}
                 {th(null, t('col.notes'))}
@@ -434,11 +428,6 @@ export default function JournalPage() {
                   <td className={clsx('num px-3 py-2 text-right', x.result === 'missed' ? 'text-faint' : tone(x.rr))}>
                     {x.result === 'missed' ? '—' : fmtR(x.rr, { unit: false })}
                   </td>
-                  {showMoney && (
-                    <td className={clsx('num px-3 py-2 text-right whitespace-nowrap', tone(moneyOf(x) ?? 0))}>
-                      {moneyOf(x) === null ? <span className="text-faint">—</span> : fmtMoney(moneyOf(x), currencyOf(x.strategy_id))}
-                    </td>
-                  )}
                   <td className="px-3 py-2">
                     <div className="flex gap-1">
                       {x.move_types.map((m) => (
@@ -474,7 +463,6 @@ export default function JournalPage() {
         {rows.length > 0 && (
           <div className="num border-t border-line px-4 py-2.5 text-[12px] text-muted">
             {t('journal.footer', { n: rows.length, r: fmtR(s.netR), w: fmtPct(s.winRate) })}
-            {currency && <> · {fmtMoney(rows.reduce((a, x) => a + (moneyOf(x) ?? 0), 0), currency)}</>}
           </div>
         )}
       </div>
