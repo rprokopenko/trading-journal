@@ -7,6 +7,8 @@ import type { NumberedTrade, Strategy, Trade, TradeInput } from './lib/types'
 import { numberTrades } from './lib/stats'
 import { rangeBounds, type Range } from './lib/period'
 import type { ImportItem } from './lib/notion'
+import { chunks, pool } from './lib/batch'
+import { applyBackup, buildBackup, readBackup, type RestorePlan } from './lib/backup'
 
 /* ---------------------------------------------------------------- prefs --- */
 
@@ -164,6 +166,11 @@ interface Journal {
   /** Rename a setup / move type in every trade that has it (to = null deletes it everywhere). Returns trades changed. */
   retag(field: TagField, from: string, to: string | null): Promise<number>
   resetDemoData(): Promise<void>
+  /** A zip of every strategy, trade and screenshot of the account. */
+  exportBackup(onProgress?: (done: number, total: number) => void): Promise<Blob>
+  /** Reads a backup and says what restoring it would add. */
+  planRestore(file: Blob): Promise<RestorePlan>
+  restore(plan: RestorePlan, onProgress?: (done: number, total: number) => void): Promise<number>
 }
 const JournalCtx = createContext<Journal>(null!)
 export const useJournal = () => useContext(JournalCtx)
@@ -289,19 +296,21 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         setRaw((xs) => xs.filter((x) => x.id !== trade.id))
       },
       async importMany(inputs) {
-        const created: Trade[] = []
-        for (const input of inputs) created.push(await repo.create({ ...input, strategy_id: targetStrategy }))
+        const created = await repo.createMany(inputs.map((input) => ({ ...input, strategy_id: targetStrategy })))
         setRaw((xs) => [...xs, ...created])
         return created.length
       },
       async importItems(items, onProgress) {
         const created: Trade[] = []
         try {
-          for (const [i, { input, images }] of items.entries()) {
-            const screenshots: string[] = []
-            for (const img of images) screenshots.push(await repo.uploadScreenshot(img))
-            created.push(await repo.create({ ...input, strategy_id: targetStrategy, screenshots: [...input.screenshots, ...screenshots] }))
-            onProgress?.(i + 1, items.length)
+          // 20 trades at a time: their screenshots upload in parallel, then one insert saves them.
+          for (const part of chunks(items, 20)) {
+            const inputs = await pool(part, 4, async ({ input, images }) => {
+              const uploaded = await pool(images, 3, (img) => repo.uploadScreenshot(img))
+              return { ...input, strategy_id: targetStrategy, screenshots: [...input.screenshots, ...uploaded] }
+            })
+            created.push(...(await repo.createMany(inputs)))
+            onProgress?.(created.length, items.length)
           }
         } finally {
           setRaw((xs) => [...xs, ...created])
@@ -310,27 +319,32 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       },
       async removeAll() {
         // Only the open strategy's trades (all of them in the "all" view).
-        for (const t of trades) {
-          await repo.remove(t.id)
-          await repo.removeScreenshots(t.screenshots).catch(() => {})
-        }
+        await repo.removeMany(trades.map((t) => t.id))
+        await repo.removeScreenshots(trades.flatMap((t) => t.screenshots)).catch(() => {})
         const gone = new Set(trades.map((t) => t.id))
         setRaw((xs) => xs.filter((x) => !gone.has(x.id)))
       },
       async retag(field, from, to) {
-        const changed: Trade[] = []
-        for (const t of trades) {
-          if (!t[field].includes(from)) continue
+        const affected = trades.filter((t) => t[field].includes(from))
+        const changed = await pool(affected, 6, (t) => {
           const next: string[] = []
           for (const v of t[field]) {
             const nv = v === from ? to : v
             if (nv && !next.some((x) => x.toLowerCase() === nv.toLowerCase())) next.push(nv)
           }
-          changed.push(await repo.update(t.id, { [field]: next }))
-        }
+          return repo.update(t.id, { [field]: next })
+        })
         const byId = new Map(changed.map((x) => [x.id, x]))
         setRaw((xs) => xs.map((x) => byId.get(x.id) ?? x))
         return changed.length
+      },
+      exportBackup: (onProgress) => buildBackup(repo, strategies, raw, onProgress),
+      planRestore: (file) => readBackup(file, { strategies, trades: raw }),
+      async restore(plan, onProgress) {
+        const { trades: created, strategies: added } = await applyBackup(repo, plan, strategies, onProgress)
+        setStrategies((xs) => [...xs, ...added])
+        setRaw((xs) => [...xs, ...created])
+        return created.length
       },
       async resetDemoData() {
         await resetDemo()

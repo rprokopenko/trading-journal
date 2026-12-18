@@ -134,7 +134,8 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
   const upload = useCallback(
     async (files: File[]) => {
       // Same types and size the storage bucket accepts; anything else would only fail on upload.
-      const ok = files.filter((f) => IMAGE_TYPES.includes(f.type) && f.size <= 10 * 1024 * 1024)
+      // Originals can be big: they are compressed before upload. The 10 MB bucket cap applies to the result.
+      const ok = files.filter((f) => IMAGE_TYPES.includes(f.type) && f.size <= 40 * 1024 * 1024)
       if (ok.length < files.filter((f) => f.type.startsWith('image/')).length) setError(t('form.imageRejected'))
       const images = ok.slice(0, Math.max(0, LIMITS.screenshots - shotCount.current))
       if (!images.length) return

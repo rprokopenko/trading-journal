@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { ArrowDown, ArrowUp, Download, FileArchive, FolderOpen, Image as ImageIcon, MoreHorizontal, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { ArchiveRestore, ArrowDown, ArrowUp, DatabaseBackup, Download, FileArchive, FolderOpen, Image as ImageIcon, MoreHorizontal, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { filesFromFolder, filesFromZip, parseNotionExport, type FileMap } from '../lib/notion'
 import { useJournal, usePrefs, ALL } from '../state'
 import type { NumberedTrade } from '../lib/types'
@@ -43,7 +43,8 @@ function durationDays(x: { opened_at: string | null; closed_at: string | null })
 
 export default function JournalPage() {
   const { t, lang } = usePrefs()
-  const { filtered, trades, loading, error, importMany, importItems, removeAll, strategies, strategyId } = useJournal()
+  const { filtered, trades, loading, error, importMany, importItems, removeAll, strategies, strategyId, exportBackup, planRestore, restore } = useJournal()
+  const backupRef = useRef<HTMLInputElement>(null)
   const strategyName = (id: string) => strategies.find((s) => s.id === id)?.name ?? ''
   // In the "all strategies" view each trade says which strategy it belongs to.
   const showStrategy = strategyId === ALL && strategies.length > 1
@@ -118,6 +119,52 @@ export default function JournalPage() {
       }
       const n = await importItems(items, (done, total) => setProgress(t('journal.importing', { done, total })))
       setToast(t('journal.importedInto', { n, s: importTarget }))
+    } catch (e) {
+      setToast(`${t('common.error')}: ${e instanceof Error ? e.message : e}`)
+    } finally {
+      setProgress(null)
+    }
+  }
+
+  const download = (blob: Blob, name: string) => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+
+  const backup = async () => {
+    setProgress(t('backup.preparing'))
+    try {
+      const zip = await exportBackup((done, total) => setProgress(t('backup.progress', { done, total })))
+      download(zip, `ledger-backup-${new Date().toISOString().slice(0, 10)}.zip`)
+    } catch (e) {
+      setToast(`${t('common.error')}: ${e instanceof Error ? e.message : e}`)
+    } finally {
+      setProgress(null)
+    }
+  }
+
+  const restoreFrom = async (file: File) => {
+    try {
+      setProgress(t('journal.reading'))
+      const plan = await planRestore(file)
+      setProgress(null)
+      if (!plan.trades.length) {
+        setToast(t('backup.nothingNew', { skipped: plan.skipped }))
+        return
+      }
+      const ok = await confirm({
+        title: t('backup.restoreTitle'),
+        body:
+          t('backup.restoreBody', { n: plan.trades.length, skipped: plan.skipped }) +
+          (plan.newStrategies.length ? ' ' + t('backup.restoreNew', { names: plan.newStrategies.join(', ') }) : ''),
+        confirmLabel: t('backup.restore'),
+      })
+      if (!ok) return
+      const n = await restore(plan, (done, total) => setProgress(t('journal.importing', { done, total })))
+      setToast(t('backup.restored', { n }))
     } catch (e) {
       setToast(`${t('common.error')}: ${e instanceof Error ? e.message : e}`)
     } finally {
@@ -208,6 +255,13 @@ export default function JournalPage() {
                 <MenuItem onClick={() => (close(), exportCsv())}>
                   <Download size={14} /> {t('journal.export')}
                 </MenuItem>
+                <div className="my-1 h-px bg-line" />
+                <MenuItem onClick={() => (close(), backup())}>
+                  <DatabaseBackup size={14} /> {t('backup.download')}
+                </MenuItem>
+                <MenuItem onClick={() => (close(), backupRef.current?.click())}>
+                  <ArchiveRestore size={14} /> {t('backup.restoreFrom')}
+                </MenuItem>
                 {trades.length > 0 && (
                   <>
                     <div className="my-1 h-px bg-line" />
@@ -243,6 +297,17 @@ export default function JournalPage() {
           onChange={(e) => {
             const fs = [...(e.target.files ?? [])]
             if (fs.length) importNotion(async () => filesFromFolder(fs))
+            e.target.value = ''
+          }}
+        />
+        <input
+          ref={backupRef}
+          type="file"
+          accept=".zip,application/zip"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) restoreFrom(f)
             e.target.value = ''
           }}
         />

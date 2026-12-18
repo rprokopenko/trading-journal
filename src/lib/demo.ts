@@ -128,5 +128,29 @@ export function buildDemo(): { strategies: Strategy[]; trades: Trade[] } {
     { id: crypto.randomUUID(), name: 'Swing 4H', created_at },
     { id: crypto.randomUUID(), name: 'Intraday 3m', created_at: '2026-06-01T00:00:01.000Z' },
   ]
-  return { strategies, trades: [...buildSwingTrades(strategies[0].id), ...buildIntradayTrades(strategies[1].id)] }
+  const trades = [...buildSwingTrades(strategies[0].id), ...buildIntradayTrades(strategies[1].id)]
+  return { strategies, trades: shiftTrades(trades, demoShiftDays()) }
+}
+
+/* Dates: the data is generated on fixed dates, then moved forward in whole weeks
+   so the newest trade is always recent and weekdays stay weekdays. */
+const GENERATED_UNTIL = Date.UTC(2026, 11, 17)
+const DAY = 86_400_000
+
+/** Days to add to the generated dates so they end this week. */
+export function demoShiftDays(now = Date.now()): number {
+  return Math.floor((now - GENERATED_UNTIL) / (7 * DAY)) * 7
+}
+
+const shiftDate = (d: string | null, days: number) => (d ? new Date(Date.parse(d) + days * DAY).toISOString().slice(0, d.length > 10 ? undefined : 10) : d)
+
+/** Moves every date of a demo journal by `days`. */
+export function shiftTrades(trades: Trade[], days: number): Trade[] {
+  if (!days) return trades
+  return trades.map((t) => ({
+    ...t,
+    opened_at: shiftDate(t.opened_at, days),
+    closed_at: shiftDate(t.closed_at, days),
+    created_at: shiftDate(t.created_at, days)!,
+  }))
 }

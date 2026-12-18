@@ -1,17 +1,24 @@
 import { createStore, get, set, del, keys } from 'idb-keyval'
 import { supabase } from './supabase'
 import { clampInput, migrateTrade, type Strategy, type Trade, type TradeInput } from './types'
-import { buildDemo } from './demo'
+import { buildDemo, demoShiftDays, shiftTrades } from './demo'
+import { compressImage } from './image'
+import { chunks } from './batch'
 
 /** Storage-agnostic access to a user's journal. */
 export interface Repo {
   kind: 'cloud' | 'demo'
   list(): Promise<Trade[]>
   create(input: TradeInput): Promise<Trade>
+  /** Many trades in as few requests as possible. */
+  createMany(inputs: TradeInput[]): Promise<Trade[]>
   update(id: string, patch: Partial<TradeInput>): Promise<Trade>
   remove(id: string): Promise<void>
+  removeMany(ids: string[]): Promise<void>
   uploadScreenshot(file: Blob): Promise<string>
   screenshotUrls(paths: string[]): Promise<Record<string, string>>
+  /** The stored file itself, for backups. */
+  readScreenshot(path: string): Promise<Blob>
   removeScreenshots(paths: string[]): Promise<void>
   listStrategies(): Promise<Strategy[]>
   createStrategy(name: string): Promise<Strategy>
@@ -50,6 +57,21 @@ export function cloudRepo(userId: string): Repo {
       if (error) throw error
       return normalize(data)
     },
+    async createMany(inputs) {
+      const out: Trade[] = []
+      for (const part of chunks(inputs, 200)) {
+        const { data, error } = await db.from('trades').insert(part.map(clampInput)).select(COLUMNS)
+        if (error) throw error
+        out.push(...(data ?? []).map(normalize))
+      }
+      return out
+    },
+    async removeMany(ids) {
+      for (const part of chunks(ids, 200)) {
+        const { error } = await db.from('trades').delete().in('id', part)
+        if (error) throw error
+      }
+    },
     async update(id, patch) {
       const { data, error } = await db.from('trades').update(clampInput(patch)).eq('id', id).select(COLUMNS).single()
       if (error) throw error
@@ -59,11 +81,17 @@ export function cloudRepo(userId: string): Repo {
       const { error } = await db.from('trades').delete().eq('id', id)
       if (error) throw error
     },
-    async uploadScreenshot(file) {
+    async uploadScreenshot(original) {
+      const file = await compressImage(original)
       const path = `${userId}/${uid()}.${extOf(file)}`
       const { error } = await db.storage.from('screenshots').upload(path, file, { contentType: file.type, upsert: false })
       if (error) throw error
       return path
+    },
+    async readScreenshot(path) {
+      const { data, error } = await db.storage.from('screenshots').download(path)
+      if (error) throw error
+      return data
     },
     async screenshotUrls(paths) {
       const now = Date.now()
@@ -86,8 +114,7 @@ export function cloudRepo(userId: string): Repo {
       return out
     },
     async removeScreenshots(paths) {
-      if (!paths.length) return
-      await db.storage.from('screenshots').remove(paths)
+      for (const part of chunks(paths, 100)) await db.storage.from('screenshots').remove(part)
       paths.forEach((p) => urlCache.delete(p))
     },
     async listStrategies() {
@@ -119,6 +146,7 @@ export function cloudRepo(userId: string): Repo {
 const store = createStore('ledger-demo', 'kv')
 const TRADES_KEY = 'trades'
 const STRATEGIES_KEY = 'strategies'
+const SHIFT_KEY = 'shiftDays' // how far the stored demo dates were already moved
 const blobUrls = new Map<string, string>()
 
 async function readStrategies(): Promise<Strategy[]> {
@@ -134,6 +162,15 @@ async function readAll(): Promise<Trade[]> {
     ;({ trades, strategies } = demo)
     await set(TRADES_KEY, trades, store)
     await set(STRATEGIES_KEY, strategies, store)
+    await set(SHIFT_KEY, demoShiftDays(), store)
+  }
+  // A demo saved weeks ago moves forward with the calendar, keeping the visitor's edits.
+  const want = demoShiftDays()
+  const had = (await get<number>(SHIFT_KEY, store)) ?? 0
+  if (want !== had) {
+    trades = shiftTrades(trades, want - had)
+    await set(TRADES_KEY, trades, store)
+    await set(SHIFT_KEY, want, store)
   }
   // Demo data saved before strategies existed: put it all into one.
   if (!strategies?.length) {
@@ -164,6 +201,18 @@ export function demoRepo(): Repo {
       await set(TRADES_KEY, [...trades, trade], store)
       return trade
     },
+    async createMany(inputs) {
+      const trades = await readAll()
+      const now = new Date().toISOString()
+      const created = inputs.map((input): Trade => ({ ...clampInput(input), id: uid(), created_at: now }))
+      await set(TRADES_KEY, [...trades, ...created], store)
+      return created
+    },
+    async removeMany(ids) {
+      const gone = new Set(ids)
+      const trades = await readAll()
+      await set(TRADES_KEY, trades.filter((t) => !gone.has(t.id)), store)
+    },
     async update(id, patch) {
       const trades = await readAll()
       let updated: Trade | undefined
@@ -176,10 +225,16 @@ export function demoRepo(): Repo {
       const trades = await readAll()
       await set(TRADES_KEY, trades.filter((t) => t.id !== id), store)
     },
-    async uploadScreenshot(file) {
+    async uploadScreenshot(original) {
+      const file = await compressImage(original)
       const key = `img:${uid()}.${extOf(file)}`
       await set(key, file, store)
       return key
+    },
+    async readScreenshot(path) {
+      const blob = await get<Blob>(path, store)
+      if (!blob) throw new Error('Screenshot not found')
+      return blob
     },
     async screenshotUrls(paths) {
       const out: Record<string, string> = {}
