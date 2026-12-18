@@ -16,10 +16,12 @@ export default function Shell() {
   const { mode, user, signOut } = useAuth()
   const { trades, filters, setFilters, resetDemoData } = useJournal()
   const symbols = distinctValues(trades, (x) => [x.symbol])
-  // Setups and move types share one list, most used first; picked tags stay listed so they can be unticked.
+  // Setups and move types share one list, most used first. Every tag starts ticked; unticking one hides
+  // the trades that carry it. Hidden tags stay listed even when no trade in view has them.
   const usedTags = distinctValues(trades, (x) => [...x.setups, ...x.move_types])
-  const tags = [...usedTags, ...filters.tags.filter((g) => !usedTags.includes(g))]
-  const setTags = (v: string[]) => setFilters({ ...filters, tags: v })
+  const hidden = filters.hiddenTags
+  const tags = [...usedTags, ...hidden.filter((g) => !usedTags.includes(g))]
+  const setHidden = (v: string[]) => setFilters({ ...filters, hiddenTags: v })
   const confirm = useConfirm()
   // The calendar pages by month itself, so a date range there would only hide trades.
   const { pathname } = useLocation()
@@ -154,19 +156,23 @@ export default function Shell() {
               { value: 'short', label: `↘ ${t('dir.short')}` },
             ]}
           />
-          {(tags.length > 0 || filters.tags.length > 0) && (
+          {tags.length > 0 && (
             <MultiSelect
               options={tags}
-              value={filters.tags}
-              onChange={setTags}
-              label={filters.tags.length ? t('filter.tagsPicked', { n: filters.tags.length }) : t('filter.tags')}
+              value={tags.filter((g) => !hidden.includes(g))}
+              onChange={(shown) => setHidden(tags.filter((g) => !shown.includes(g)))}
+              label={hidden.length ? t('filter.tagsHidden', { n: hidden.length }) : t('filter.tags')}
               searchPlaceholder={t('filter.tagsSearch')}
-              clearLabel={t('break.clear')}
+              clearLabel={t('filter.tagsAll')}
+              showClear={hidden.length > 0}
+              onClear={() => setHidden([])}
               renderOption={(o) => <Tag name={o} />}
             />
           )}
-          {filters.tags.map((g) => (
-            <Tag key={g} name={g} onRemove={() => setTags(filters.tags.filter((x) => x !== g))} />
+          {hidden.map((g) => (
+            <span key={g} title={t('filter.tagHidden')} className="contents">
+              <Tag name={g} className="line-through decoration-faint opacity-70" onRemove={() => setHidden(hidden.filter((x) => x !== g))} />
+            </span>
           ))}
         </div>
         <main className="pb-24 sm:pb-16">

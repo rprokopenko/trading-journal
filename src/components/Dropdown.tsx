@@ -164,6 +164,8 @@ export function MultiSelect({
   searchPlaceholder,
   clearLabel,
   renderOption,
+  onClear,
+  showClear,
 }: {
   options: string[]
   value: string[]
@@ -172,6 +174,9 @@ export function MultiSelect({
   searchPlaceholder: string
   clearLabel: string
   renderOption?: (o: string) => ReactNode
+  /** Replaces the default "untick everything" at the bottom of the list. */
+  onClear?: () => void
+  showClear?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -226,9 +231,9 @@ export function MultiSelect({
               )
             })}
           </div>
-          {value.length > 0 && (
+          {(showClear ?? value.length > 0) && (
             <div className="border-t border-line p-1">
-              <button type="button" onClick={() => onChange([])} className={clsx(item, 'text-muted hover:bg-raised hover:text-fg')}>
+              <button type="button" onClick={() => (onClear ? onClear() : onChange([]))} className={clsx(item, 'text-muted hover:bg-raised hover:text-fg')}>
                 {clearLabel}
               </button>
             </div>

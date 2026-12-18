@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useJournal, usePrefs, hasTags } from '../state'
+import { useJournal, usePrefs, passesTags } from '../state'
 import type { NumberedTrade } from '../lib/types'
 import { isClosed } from '../lib/stats'
 import { fmtDate, fmtR, tone } from '../lib/format'
@@ -26,8 +26,8 @@ export default function CalendarPage() {
   const { trades, filters } = useJournal()
   // Symbol, direction and tag filters apply; the date range does not — the month is the range here.
   const filtered = useMemo(
-    () => trades.filter((x) => (!filters.symbol || x.symbol === filters.symbol) && (!filters.direction || x.direction === filters.direction) && hasTags(x, filters.tags)),
-    [trades, filters.symbol, filters.direction, filters.tags],
+    () => trades.filter((x) => (!filters.symbol || x.symbol === filters.symbol) && (!filters.direction || x.direction === filters.direction) && passesTags(x, filters.hiddenTags)),
+    [trades, filters.symbol, filters.direction, filters.hiddenTags],
   )
   const locale = lang === 'ru' ? 'ru-RU' : 'en-GB'
   const today = iso(new Date())

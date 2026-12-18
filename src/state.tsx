@@ -125,12 +125,12 @@ export interface Filters {
   to: string | null
   symbol: string // '' = all
   direction: '' | 'long' | 'short'
-  tags: string[] // setups or move types; a trade must have every one
+  hiddenTags: string[] // setups or move types unticked in the filter: trades carrying any of them are left out
 }
 
-/** True when the trade carries every selected tag, from its setups or move types. */
-export function hasTags(t: Trade, tags: string[]) {
-  return tags.every((g) => t.setups.includes(g) || t.move_types.includes(g))
+/** False when the trade carries a hidden tag in its setups or move types. */
+export function passesTags(t: Trade, hidden: string[]) {
+  return !hidden.some((g) => t.setups.includes(g) || t.move_types.includes(g))
 }
 
 export type TagField = 'setups' | 'move_types'
@@ -198,7 +198,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
   const [picked, setPicked] = useState<string>(() => localStorage.getItem(strategyKey) ?? ALL)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [filters, setFilters] = useState<Filters>({ range: 'all', from: null, to: null, symbol: '', direction: '', tags: [] })
+  const [filters, setFilters] = useState<Filters>({ range: 'all', from: null, to: null, symbol: '', direction: '', hiddenTags: [] })
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -255,7 +255,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
           inRange(t, filters) &&
           (!filters.symbol || t.symbol === filters.symbol) &&
           (!filters.direction || t.direction === filters.direction) &&
-          hasTags(t, filters.tags),
+          passesTags(t, filters.hiddenTags),
       ),
     [trades, filters],
   )
