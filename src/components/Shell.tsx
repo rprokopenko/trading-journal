@@ -7,6 +7,7 @@ import { Logo } from './Logo'
 import { Menu, MenuItem } from './ui'
 import { Dropdown } from './Dropdown'
 import { PeriodPicker } from './PeriodPicker'
+import { StrategySwitcher } from './StrategySwitcher'
 import { useConfirm } from './Confirm'
 import { distinctValues } from '../lib/stats'
 
@@ -44,10 +45,14 @@ export default function Shell() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-6 px-4 sm:px-5">
-          <NavLink to="/app" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-            <Logo /> Ledger
-          </NavLink>
+        <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-3 px-4 sm:gap-6 sm:px-5">
+          <div className="flex min-w-0 items-center gap-1">
+            <NavLink to="/app" className="flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-tight">
+              <Logo /> <span className="max-sm:hidden">Ledger</span>
+            </NavLink>
+            <span className="ml-1 text-[18px] font-light text-line-strong select-none">/</span>
+            <StrategySwitcher />
+          </div>
           <nav ref={navRef} className="relative hidden items-center gap-1 sm:flex">
             {pill && (
               <span

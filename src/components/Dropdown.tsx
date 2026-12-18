@@ -7,7 +7,7 @@ export interface Option<T extends string> {
   label: ReactNode
 }
 
-function useOutside(open: boolean, ref: React.RefObject<HTMLElement | null>, close: () => void) {
+export function useOutside(open: boolean, ref: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && close()

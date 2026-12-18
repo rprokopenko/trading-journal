@@ -1,13 +1,13 @@
 import Papa from 'papaparse'
-import type { Direction, Result, Trade, TradeInput } from './types'
+import type { Direction, NumberedTrade, Result, TradeInput } from './types'
 import { emptyTrade } from './types'
-import { numberTrades } from './stats'
 
-const HEADERS = ['#', 'Symbol', 'Opened', 'Closed', 'Direction', 'Result', 'Planned R', 'R', 'Move type', 'Setups', 'Notes']
+const HEADERS = ['#', 'Strategy', 'Symbol', 'Opened', 'Closed', 'Direction', 'Result', 'Planned R', 'R', 'Move type', 'Setups', 'Notes']
 
-export function toCsv(trades: Trade[]) {
-  const rows = numberTrades(trades).map((t) => [
+export function toCsv(trades: NumberedTrade[], strategyName: (id: string) => string) {
+  const rows = trades.map((t) => [
     t.n,
+    strategyName(t.strategy_id),
     t.symbol,
     t.opened_at ?? '',
     t.closed_at ?? '',
@@ -36,7 +36,9 @@ const ALIASES: Record<keyof TradeInput | 'skip', string[]> = {
   setups: ['setups', 'setup', 'select', 'tags', 'сетапы'],
   notes: ['notes', 'заметки', 'comment', 'комментарий'],
   screenshots: [],
-  skip: [],
+  // Imports land in the strategy that is open, whatever the file says.
+  strategy_id: [],
+  skip: ['strategy', 'стратегия'],
 }
 
 function parseDate(v: string): string | null {

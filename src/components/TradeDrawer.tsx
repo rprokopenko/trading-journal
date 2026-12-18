@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { ImagePlus, Loader2, Trash2, X } from 'lucide-react'
-import { useJournal, usePrefs, type TagField } from '../state'
+import { ALL, useJournal, usePrefs, type TagField } from '../state'
 import { emptyTrade, LIMITS, RESULTS, type NumberedTrade, type Result, type TradeInput } from '../lib/types'
 import { distinctValues } from '../lib/stats'
 import { Button, Segmented } from './ui'
 import TagInput, { type TagManager } from './TagInput'
 import Lightbox from './Lightbox'
 import { useConfirm } from './Confirm'
-import { Combobox } from './Dropdown'
+import { Combobox, Dropdown } from './Dropdown'
 import { prefersReducedMotion } from '../lib/motion'
 import { DatePicker } from './DatePicker'
 
@@ -47,16 +47,18 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
 export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade | null; onClose(): void }) {
   const { t } = usePrefs()
-  const { repo, trades, save, remove, retag } = useJournal()
+  const { repo, trades, save, remove, retag, strategies, strategyId } = useJournal()
   const confirm = useConfirm()
   const initial = useMemo<TradeInput>(() => {
     if (!trade) {
       const last = trades[trades.length - 1]
-      return emptyTrade({ symbol: last?.symbol ?? '' })
+      // New trades go into the open strategy (the first one in the "all" view).
+      const strategy_id = strategyId !== ALL ? strategyId : (strategies[0]?.id ?? '')
+      return emptyTrade({ symbol: last?.symbol ?? '', strategy_id })
     }
     const { id: _id, created_at: _c, n: _n, ...rest } = trade
     return rest
-  }, [trade, trades])
+  }, [trade, trades, strategyId, strategies])
 
   const [form, setForm] = useState<TradeInput>(initial)
   const [rrText, setRrText] = useState(initial.rr?.toString() ?? '')
@@ -247,6 +249,16 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
         </header>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+          {strategies.length > 1 && (
+            <Field label={t('strat.label')}>
+              <Dropdown
+                value={form.strategy_id}
+                onChange={(v) => set('strategy_id', v)}
+                options={strategies.map((s) => ({ value: s.id, label: s.name }))}
+                className="w-full"
+              />
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Field label={t('form.symbol')} className="max-sm:col-span-2">
               <Combobox

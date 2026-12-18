@@ -22,6 +22,59 @@ create table if not exists public.trades (
 
 create index if not exists trades_user_opened_idx on public.trades (user_id, opened_at);
 
+-- Strategies: every trade belongs to one. The (id, user_id) key lets trades
+-- reference only strategies of the same user.
+create table if not exists public.strategies (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name        text not null check (length(btrim(name)) between 1 and 60),
+  created_at  timestamptz not null default now(),
+  unique (id, user_id)
+);
+create unique index if not exists strategies_user_name_idx on public.strategies (user_id, lower(name));
+
+alter table public.trades add column if not exists strategy_id uuid;
+
+-- Trades saved before strategies existed go into a "Main" strategy of their owner.
+insert into public.strategies (user_id, name)
+select distinct t.user_id, 'Main' from public.trades t
+where t.strategy_id is null
+  and not exists (select 1 from public.strategies s where s.user_id = t.user_id);
+update public.trades t
+set strategy_id = (select s.id from public.strategies s where s.user_id = t.user_id order by s.created_at limit 1)
+where t.strategy_id is null;
+
+alter table public.trades alter column strategy_id set not null;
+alter table public.trades drop constraint if exists trades_strategy_fk;
+alter table public.trades add constraint trades_strategy_fk
+  foreign key (strategy_id, user_id) references public.strategies (id, user_id) on delete cascade;
+create index if not exists trades_strategy_idx on public.trades (strategy_id);
+
+-- At most 50 strategies per account.
+create or replace function public.strategies_quota() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if (select count(*) from public.strategies where user_id = new.user_id) >= 50 then
+    raise exception 'Strategy limit reached (50 per account)';
+  end if;
+  return new;
+end $$;
+drop trigger if exists strategies_quota on public.strategies;
+create trigger strategies_quota before insert on public.strategies
+  for each row execute function public.strategies_quota();
+
+grant select, insert, update, delete on public.strategies to authenticated;
+revoke all on public.strategies from anon;
+alter table public.strategies enable row level security;
+drop policy if exists "strategies: owner select" on public.strategies;
+drop policy if exists "strategies: owner insert" on public.strategies;
+drop policy if exists "strategies: owner update" on public.strategies;
+drop policy if exists "strategies: owner delete" on public.strategies;
+create policy "strategies: owner select" on public.strategies for select using (auth.uid() = user_id);
+create policy "strategies: owner insert" on public.strategies for insert with check (auth.uid() = user_id);
+create policy "strategies: owner update" on public.strategies for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "strategies: owner delete" on public.strategies for delete using (auth.uid() = user_id);
+
 -- Sanity limits, enforced by the database so they hold even for requests that skip the app.
 create or replace function public.tags_ok(tags text[], max_len int) returns boolean
 language sql immutable set search_path = '' as $$

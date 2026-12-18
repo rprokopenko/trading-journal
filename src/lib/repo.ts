@@ -1,7 +1,7 @@
 import { createStore, get, set, del, keys } from 'idb-keyval'
 import { supabase } from './supabase'
-import { clampInput, migrateTrade, type Trade, type TradeInput } from './types'
-import { buildDemoTrades } from './demo'
+import { clampInput, migrateTrade, type Strategy, type Trade, type TradeInput } from './types'
+import { buildDemo } from './demo'
 
 /** Storage-agnostic access to a user's journal. */
 export interface Repo {
@@ -13,15 +13,22 @@ export interface Repo {
   uploadScreenshot(file: Blob): Promise<string>
   screenshotUrls(paths: string[]): Promise<Record<string, string>>
   removeScreenshots(paths: string[]): Promise<void>
+  listStrategies(): Promise<Strategy[]>
+  createStrategy(name: string): Promise<Strategy>
+  renameStrategy(id: string, name: string): Promise<Strategy>
+  /** Deletes the strategy and every trade in it. */
+  removeStrategy(id: string): Promise<void>
 }
 
 const uid = () => crypto.randomUUID()
+const STRATEGY_COLUMNS = 'id,name,created_at'
+const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ').slice(0, 60)
 const extOf = (file: Blob) => (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')
 
 /* ---------------------------------------------------------------- cloud --- */
 
 const COLUMNS =
-  'id,symbol,opened_at,closed_at,direction,result,potential_rr,rr,move_types,setups,notes,screenshots,created_at'
+  'id,strategy_id,symbol,opened_at,closed_at,direction,result,potential_rr,rr,move_types,setups,notes,screenshots,created_at'
 
 function normalize(row: Record<string, unknown>): Trade {
   const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
@@ -83,6 +90,26 @@ export function cloudRepo(userId: string): Repo {
       await db.storage.from('screenshots').remove(paths)
       paths.forEach((p) => urlCache.delete(p))
     },
+    async listStrategies() {
+      const { data, error } = await db.from('strategies').select(STRATEGY_COLUMNS).order('created_at')
+      if (error) throw error
+      return data ?? []
+    },
+    async createStrategy(name) {
+      const { data, error } = await db.from('strategies').insert({ name: cleanName(name) }).select(STRATEGY_COLUMNS).single()
+      if (error) throw error
+      return data
+    },
+    async renameStrategy(id, name) {
+      const { data, error } = await db.from('strategies').update({ name: cleanName(name) }).eq('id', id).select(STRATEGY_COLUMNS).single()
+      if (error) throw error
+      return data
+    },
+    async removeStrategy(id) {
+      // Trades go with it (on delete cascade in the schema).
+      const { error } = await db.from('strategies').delete().eq('id', id)
+      if (error) throw error
+    },
   }
 }
 
@@ -91,12 +118,31 @@ export function cloudRepo(userId: string): Repo {
 
 const store = createStore('ledger-demo', 'kv')
 const TRADES_KEY = 'trades'
+const STRATEGIES_KEY = 'strategies'
 const blobUrls = new Map<string, string>()
+
+async function readStrategies(): Promise<Strategy[]> {
+  await readAll()
+  return (await get<Strategy[]>(STRATEGIES_KEY, store)) ?? []
+}
 
 async function readAll(): Promise<Trade[]> {
   let trades = await get<Trade[]>(TRADES_KEY, store)
+  let strategies = await get<Strategy[]>(STRATEGIES_KEY, store)
   if (!trades) {
-    trades = buildDemoTrades()
+    const demo = buildDemo()
+    ;({ trades, strategies } = demo)
+    await set(TRADES_KEY, trades, store)
+    await set(STRATEGIES_KEY, strategies, store)
+  }
+  // Demo data saved before strategies existed: put it all into one.
+  if (!strategies?.length) {
+    strategies = [{ id: uid(), name: 'Main', created_at: new Date().toISOString() }]
+    await set(STRATEGIES_KEY, strategies, store)
+  }
+  const fallback = strategies[0].id
+  if (trades.some((t) => !t.strategy_id)) {
+    trades = trades.map((t) => (t.strategy_id ? t : { ...t, strategy_id: fallback }))
     await set(TRADES_KEY, trades, store)
   }
   return trades.map(migrateTrade)
@@ -156,6 +202,24 @@ export function demoRepo(): Repo {
         if (u) URL.revokeObjectURL(u)
         blobUrls.delete(p)
       }
+    },
+    listStrategies: readStrategies,
+    async createStrategy(name) {
+      const strategies = await readStrategies()
+      const s: Strategy = { id: uid(), name: cleanName(name), created_at: new Date().toISOString() }
+      await set(STRATEGIES_KEY, [...strategies, s], store)
+      return s
+    },
+    async renameStrategy(id, name) {
+      const strategies = await readStrategies()
+      const next = strategies.map((s) => (s.id === id ? { ...s, name: cleanName(name) } : s))
+      await set(STRATEGIES_KEY, next, store)
+      return next.find((s) => s.id === id)!
+    },
+    async removeStrategy(id) {
+      const [strategies, trades] = [await readStrategies(), await readAll()]
+      await set(STRATEGIES_KEY, strategies.filter((s) => s.id !== id), store)
+      await set(TRADES_KEY, trades.filter((t) => t.strategy_id !== id), store)
     },
   }
 }

@@ -1,4 +1,4 @@
-import type { Trade, Result } from './types'
+import type { Result, Strategy, Trade } from './types'
 
 // Deterministic sample journal for the public demo: same data on every visit.
 function rng(seed: number) {
@@ -30,7 +30,7 @@ const COMMENTS: Record<Result, string[]> = {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 
-export function buildDemoTrades(): Trade[] {
+function buildSwingTrades(strategy_id: string): Trade[] {
   const r = rng(20260601)
   const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)]
   const trades: Trade[] = []
@@ -65,6 +65,7 @@ export function buildDemoTrades(): Trade[] {
 
     trades.push({
       id: crypto.randomUUID(),
+      strategy_id,
       symbol: pick(SYMBOLS),
       opened_at: iso(day),
       closed_at: iso(closed),
@@ -81,4 +82,51 @@ export function buildDemoTrades(): Trade[] {
   }
 
   return trades
+}
+
+/** A second, faster strategy: fixed 3R target, intraday indices. */
+function buildIntradayTrades(strategy_id: string): Trade[] {
+  const r = rng(20261003)
+  const trades: Trade[] = []
+  const day = new Date('2026-10-01T00:00:00Z')
+  const end = new Date('2026-12-16T00:00:00Z')
+  const notes: Record<Result, string[]> = {
+    take: ['Clean London open, straight to 3R.', 'Held through the pullback.', ''],
+    loss: ['Stop inside the opening wick.', 'Took it before the 9:00 candle closed.', ''],
+    breakeven: ['Moved to BE at 1.5R, came back.', ''],
+    missed: ['Spread too wide at the open, skipped.'],
+  }
+  while (day < end) {
+    day.setUTCDate(day.getUTCDate() + 1 + Math.floor(r() * 3))
+    const wd = day.getUTCDay()
+    if (wd === 0 || wd === 6) continue
+    const roll = r()
+    const result: Result = roll < 0.05 ? 'missed' : roll < 0.2 ? 'breakeven' : roll < 0.52 ? 'take' : 'loss'
+    trades.push({
+      id: crypto.randomUUID(),
+      strategy_id,
+      symbol: r() < 0.6 ? 'GER40' : 'US100',
+      opened_at: iso(day),
+      closed_at: iso(day),
+      direction: r() < 0.5 ? 'long' : 'short',
+      result,
+      potential_rr: 3,
+      rr: result === 'take' ? 3 : result === 'loss' ? -1 : result === 'breakeven' ? 0 : null,
+      move_types: [r() < 0.6 ? 'Trend' : 'Range'],
+      setups: [r() < 0.5 ? 'Opening range break' : '3m FVG entry'],
+      notes: notes[result][Math.floor(r() * notes[result].length)],
+      screenshots: [],
+      created_at: day.toISOString(),
+    })
+  }
+  return trades
+}
+
+export function buildDemo(): { strategies: Strategy[]; trades: Trade[] } {
+  const created_at = '2026-06-01T00:00:00.000Z'
+  const strategies: Strategy[] = [
+    { id: crypto.randomUUID(), name: 'Swing 4H', created_at },
+    { id: crypto.randomUUID(), name: 'Intraday 3m', created_at: '2026-06-01T00:00:01.000Z' },
+  ]
+  return { strategies, trades: [...buildSwingTrades(strategies[0].id), ...buildIntradayTrades(strategies[1].id)] }
 }

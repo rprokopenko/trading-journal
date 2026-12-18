@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ArrowDown, ArrowUp, Download, FileArchive, FolderOpen, Image as ImageIcon, MoreHorizontal, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { filesFromFolder, filesFromZip, parseNotionExport, type FileMap } from '../lib/notion'
-import { useJournal, usePrefs } from '../state'
+import { useJournal, usePrefs, ALL } from '../state'
 import type { NumberedTrade } from '../lib/types'
 import { fmtDate, fmtPct, fmtR, tone } from '../lib/format'
 import { summarize } from '../lib/stats'
@@ -43,7 +43,11 @@ function durationDays(x: { opened_at: string | null; closed_at: string | null })
 
 export default function JournalPage() {
   const { t, lang } = usePrefs()
-  const { filtered, trades, loading, error, importMany, importItems, removeAll } = useJournal()
+  const { filtered, trades, loading, error, importMany, importItems, removeAll, strategies, strategyId } = useJournal()
+  const strategyName = (id: string) => strategies.find((s) => s.id === id)?.name ?? ''
+  // In the "all strategies" view each trade says which strategy it belongs to.
+  const showStrategy = strategyId === ALL && strategies.length > 1
+  const importTarget = strategyName(strategyId === ALL ? (strategies[0]?.id ?? '') : strategyId)
   const [progress, setProgress] = useState<string | null>(null)
   const confirm = useConfirm()
   const zipRef = useRef<HTMLInputElement>(null)
@@ -86,7 +90,7 @@ export default function JournalPage() {
   const s = summarize(rows)
 
   const exportCsv = () => {
-    const blob = new Blob(['\uFEFF' + toCsv(trades)], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob(['\uFEFF' + toCsv(trades, strategyName)], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `ledger-trades-${new Date().toISOString().slice(0, 10)}.csv`
@@ -98,7 +102,7 @@ export default function JournalPage() {
     try {
       const inputs = fromCsv(await file.text())
       const n = await importMany(inputs)
-      setToast(t('journal.imported', { n }))
+      setToast(t('journal.importedInto', { n, s: importTarget }))
     } catch (e) {
       setToast(`${t('common.error')}: ${e instanceof Error ? e.message : e}`)
     }
@@ -113,7 +117,7 @@ export default function JournalPage() {
         return
       }
       const n = await importItems(items, (done, total) => setProgress(t('journal.importing', { done, total })))
-      setToast(t('journal.imported', { n }))
+      setToast(t('journal.importedInto', { n, s: importTarget }))
     } catch (e) {
       setToast(`${t('common.error')}: ${e instanceof Error ? e.message : e}`)
     } finally {
@@ -269,6 +273,7 @@ export default function JournalPage() {
                   <div className="flex items-center gap-2 text-[13px]">
                     <span className="num w-6 text-faint">{x.n}</span>
                     <span className="font-medium">{x.symbol || '—'}</span>
+                    {showStrategy && <span className="max-w-[110px] truncate text-[11px] text-faint">{strategyName(x.strategy_id)}</span>}
                     <span className="text-[12px] text-fg/70">
                       {x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}
                     </span>
@@ -313,6 +318,7 @@ export default function JournalPage() {
             <thead className="border-b border-line text-[12px] text-muted">
               <tr>
                 {th('n', t('col.n'), 'w-12 text-right')}
+                {showStrategy && th(null, t('strat.label'))}
                 {th(null, t('col.symbol'))}
                 {th('opened_at', t('col.opened'))}
                 {th('closed_at', t('col.closed'))}
@@ -335,6 +341,7 @@ export default function JournalPage() {
                   className="cursor-pointer border-b border-line/70 last:border-0 hover:bg-raised/60"
                 >
                   <td className="num px-3 py-2 text-right text-faint">{x.n}</td>
+                  {showStrategy && <td className="max-w-[160px] truncate px-3 py-2 text-muted">{strategyName(x.strategy_id)}</td>}
                   <td className="px-3 py-2 font-medium">{x.symbol || '—'}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted">{fmtDate(x.opened_at, lang)}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted">{fmtDate(x.closed_at, lang)}</td>

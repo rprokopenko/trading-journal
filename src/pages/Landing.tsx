@@ -5,7 +5,7 @@ import { useAuth, usePrefs } from '../state'
 import { cloudEnabled } from '../lib/supabase'
 import { Logo } from '../components/Logo'
 import { Button } from '../components/ui'
-import { buildDemoTrades } from '../lib/demo'
+import { buildDemo } from '../lib/demo'
 import { equityCurve, numberTrades, summarize } from '../lib/stats'
 import { useCountUp } from '../lib/motion'
 import { fmtPct, fmtR } from '../lib/format'
@@ -25,7 +25,8 @@ function GoogleMark() {
 function Preview() {
   const { t } = usePrefs()
   const { pts, s } = useMemo(() => {
-    const trades = numberTrades(buildDemoTrades())
+    const demo = buildDemo()
+    const trades = numberTrades(demo.trades.filter((x) => x.strategy_id === demo.strategies[0].id))
     return { pts: equityCurve(trades), s: summarize(trades) }
   }, [])
   const W = 520

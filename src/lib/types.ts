@@ -3,8 +3,15 @@ export type Result = 'take' | 'loss' | 'breakeven' | 'missed'
 
 export const RESULTS: Result[] = ['take', 'loss', 'breakeven', 'missed']
 
+export interface Strategy {
+  id: string
+  name: string
+  created_at: string
+}
+
 export interface Trade {
   id: string
+  strategy_id: string
   symbol: string
   opened_at: string | null // YYYY-MM-DD
   closed_at: string | null
@@ -23,6 +30,7 @@ export type TradeInput = Omit<Trade, 'id' | 'created_at'>
 
 export function emptyTrade(partial: Partial<TradeInput> = {}): TradeInput {
   return {
+    strategy_id: '',
     symbol: '',
     opened_at: new Date().toISOString().slice(0, 10),
     closed_at: null,
@@ -53,7 +61,7 @@ export function migrateTrade(raw: Trade & { comment?: string | null; result: str
 }
 
 /** Same limits as the `trades_limits` check in supabase/schema.sql, applied before saving so imports never trip it. */
-export const LIMITS = { symbol: 32, notes: 20000, setups: 30, setupLen: 80, moves: 10, moveLen: 40, screenshots: 30 } as const
+export const LIMITS = { strategy: 60, symbol: 32, notes: 20000, setups: 30, setupLen: 80, moves: 10, moveLen: 40, screenshots: 30 } as const
 
 const clampTags = (tags: string[] | undefined, count: number, len: number) =>
   tags?.map((t) => t.trim().slice(0, len)).filter(Boolean).slice(0, count)

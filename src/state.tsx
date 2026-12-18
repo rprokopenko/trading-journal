@@ -3,7 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase, cloudEnabled } from './lib/supabase'
 import { cloudRepo, demoRepo, resetDemo, type Repo } from './lib/repo'
 import { translate, type Key, type Lang } from './lib/i18n'
-import type { NumberedTrade, Trade, TradeInput } from './lib/types'
+import type { NumberedTrade, Strategy, Trade, TradeInput } from './lib/types'
 import { numberTrades } from './lib/stats'
 import { rangeBounds, type Range } from './lib/period'
 import type { ImportItem } from './lib/notion'
@@ -122,9 +122,30 @@ export interface Filters {
 
 export type TagField = 'setups' | 'move_types'
 
+/** Trades are numbered within their own strategy, so a trade keeps its # whichever view is open. */
+function numberPerStrategy(xs: Trade[]): NumberedTrade[] {
+  const count = new Map<string, number>()
+  return numberTrades(xs).map((t) => {
+    const n = (count.get(t.strategy_id) ?? 0) + 1
+    count.set(t.strategy_id, n)
+    return { ...t, n }
+  })
+}
+
+export const ALL = 'all'
+
 interface Journal {
   repo: Repo
-  trades: NumberedTrade[] // every trade, numbered
+  strategies: Strategy[]
+  /** A strategy id, or ALL. Everything below (trades, filtered, stats) is scoped to it. */
+  strategyId: string
+  setStrategyId(id: string): void
+  /** Trade count per strategy id, across all of them. */
+  strategyCounts: Record<string, number>
+  addStrategy(name: string): Promise<Strategy>
+  renameStrategy(id: string, name: string): Promise<void>
+  removeStrategy(id: string): Promise<void>
+  trades: NumberedTrade[] // every trade of the current strategy, numbered
   filtered: NumberedTrade[] // after global filters
   loading: boolean
   error: string | null
@@ -153,6 +174,9 @@ export function JournalProvider({ children }: { children: ReactNode }) {
   const { mode, user } = useAuth()
   const repo = useMemo(() => (mode === 'cloud' && user ? cloudRepo(user.id) : demoRepo()), [mode, user])
   const [raw, setRaw] = useState<Trade[]>([])
+  const [strategies, setStrategies] = useState<Strategy[]>([])
+  const strategyKey = `strategy:${user?.id ?? 'demo'}`
+  const [picked, setPicked] = useState<string>(() => localStorage.getItem(strategyKey) ?? ALL)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filters, setFilters] = useState<Filters>({ range: 'all', from: null, to: null, symbol: '', direction: '' })
@@ -161,6 +185,17 @@ export function JournalProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     setError(null)
     try {
+      let list = await repo.listStrategies()
+      // Every account works inside at least one strategy.
+      if (!list.length) {
+        try {
+          await repo.createStrategy('Main')
+        } catch {
+          /* created by a parallel load; read it back below */
+        }
+        list = await repo.listStrategies()
+      }
+      setStrategies(list)
       setRaw(await repo.list())
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -173,7 +208,27 @@ export function JournalProvider({ children }: { children: ReactNode }) {
     load()
   }, [load])
 
-  const trades = useMemo(() => numberTrades(raw), [raw])
+  useEffect(() => setPicked(localStorage.getItem(strategyKey) ?? ALL), [strategyKey])
+  // A remembered strategy that no longer exists falls back to all of them; with a single strategy, "all" is that one.
+  const strategyId =
+    picked !== ALL && strategies.some((s) => s.id === picked) ? picked : strategies.length === 1 ? strategies[0].id : ALL
+  const setStrategyId = useCallback(
+    (id: string) => {
+      setPicked(id)
+      localStorage.setItem(strategyKey, id)
+    },
+    [strategyKey],
+  )
+  /** Where new and imported trades go: the open strategy, or the first one in the "all" view. */
+  const targetStrategy = strategyId !== ALL ? strategyId : (strategies[0]?.id ?? '')
+  const strategyCounts = useMemo(() => {
+    const c: Record<string, number> = {}
+    for (const t of raw) c[t.strategy_id] = (c[t.strategy_id] ?? 0) + 1
+    return c
+  }, [raw])
+
+  const numbered = useMemo(() => numberPerStrategy(raw), [raw])
+  const trades = useMemo(() => (strategyId === ALL ? numbered : numbered.filter((t) => t.strategy_id === strategyId)), [numbered, strategyId])
   const filtered = useMemo(
     () =>
       trades.filter(
@@ -188,6 +243,28 @@ export function JournalProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Journal>(
     () => ({
       repo,
+      strategies,
+      strategyId,
+      setStrategyId,
+      strategyCounts,
+      async addStrategy(name) {
+        const s = await repo.createStrategy(name)
+        setStrategies((xs) => [...xs, s])
+        setStrategyId(s.id)
+        return s
+      },
+      async renameStrategy(id, name) {
+        const s = await repo.renameStrategy(id, name)
+        setStrategies((xs) => xs.map((x) => (x.id === id ? s : x)))
+      },
+      async removeStrategy(id) {
+        const gone = raw.filter((t) => t.strategy_id === id)
+        await repo.removeStrategy(id)
+        await repo.removeScreenshots(gone.flatMap((t) => t.screenshots)).catch(() => {})
+        setRaw((xs) => xs.filter((x) => x.strategy_id !== id))
+        setStrategies((xs) => xs.filter((x) => x.id !== id))
+        if (strategyId === id) setStrategyId(ALL)
+      },
       trades,
       filtered,
       loading,
@@ -195,6 +272,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       filters,
       setFilters,
       async save(input, id) {
+        if (!input.strategy_id) input = { ...input, strategy_id: targetStrategy }
         const saved = id ? await repo.update(id, input) : await repo.create(input)
         setRaw((xs) => (id ? xs.map((x) => (x.id === id ? saved : x)) : [...xs, saved]))
         return saved
@@ -206,7 +284,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       },
       async importMany(inputs) {
         const created: Trade[] = []
-        for (const input of inputs) created.push(await repo.create(input))
+        for (const input of inputs) created.push(await repo.create({ ...input, strategy_id: targetStrategy }))
         setRaw((xs) => [...xs, ...created])
         return created.length
       },
@@ -216,7 +294,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
           for (const [i, { input, images }] of items.entries()) {
             const screenshots: string[] = []
             for (const img of images) screenshots.push(await repo.uploadScreenshot(img))
-            created.push(await repo.create({ ...input, screenshots: [...input.screenshots, ...screenshots] }))
+            created.push(await repo.create({ ...input, strategy_id: targetStrategy, screenshots: [...input.screenshots, ...screenshots] }))
             onProgress?.(i + 1, items.length)
           }
         } finally {
@@ -225,15 +303,17 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         return created.length
       },
       async removeAll() {
-        for (const t of raw) {
+        // Only the open strategy's trades (all of them in the "all" view).
+        for (const t of trades) {
           await repo.remove(t.id)
           await repo.removeScreenshots(t.screenshots).catch(() => {})
         }
-        setRaw([])
+        const gone = new Set(trades.map((t) => t.id))
+        setRaw((xs) => xs.filter((x) => !gone.has(x.id)))
       },
       async retag(field, from, to) {
         const changed: Trade[] = []
-        for (const t of raw) {
+        for (const t of trades) {
           if (!t[field].includes(from)) continue
           const next: string[] = []
           for (const v of t[field]) {
@@ -251,7 +331,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         await load()
       },
     }),
-    [repo, raw, trades, filtered, loading, error, filters, load],
+    [repo, raw, trades, filtered, loading, error, filters, load, strategies, strategyId, setStrategyId, strategyCounts, targetStrategy],
   )
 
   return <JournalCtx.Provider value={value}>{children}</JournalCtx.Provider>
