@@ -35,6 +35,13 @@ export interface Summary {
   captureRatio: number | null // realised R on winners / their planned R
 }
 
+/** Wins ÷ (wins + losses). Breakevens (R = 0) count toward neither side. */
+export function winRateOf(rs: number[]): number | null {
+  const wins = rs.filter((r) => r > 0).length
+  const decided = wins + rs.filter((r) => r < 0).length
+  return decided ? wins / decided : null
+}
+
 export function summarize(trades: Trade[]): Summary {
   const closed = trades.filter(isClosed).sort((a, b) => dateOf(a).localeCompare(dateOf(b)))
   const rs = closed.map((t) => t.rr as number)
@@ -69,7 +76,7 @@ export function summarize(trades: Trade[]): Summary {
     wins: winsR.length,
     losses: lossR.length,
     breakeven: rs.length - winsR.length - lossR.length,
-    winRate: rs.length ? winsR.length / rs.length : null,
+    winRate: winRateOf(rs),
     netR: round(sum(rs)),
     expectancy: rs.length ? round(sum(rs) / rs.length) : null,
     avgWin: winsR.length ? round(sum(winsR) / winsR.length) : null,
@@ -128,7 +135,7 @@ export function byMonth(trades: Trade[]): MonthBucket[] {
       month,
       r: round(sum(rs)),
       trades: rs.length,
-      winRate: rs.length ? rs.filter((r) => r > 0).length / rs.length : null,
+      winRate: winRateOf(rs),
     }))
 }
 
@@ -150,7 +157,7 @@ export function groupBy(trades: Trade[], keysOf: (t: Trade) => string[]): GroupR
     .map(([key, rs]) => ({
       key,
       trades: rs.length,
-      winRate: rs.filter((r) => r > 0).length / rs.length,
+      winRate: winRateOf(rs),
       netR: round(sum(rs)),
       expectancy: round(sum(rs) / rs.length),
     }))

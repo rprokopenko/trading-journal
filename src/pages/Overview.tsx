@@ -15,6 +15,7 @@ import { useCountUp } from '../lib/motion'
 
 function Kpi({
   label,
+  hint,
   n,
   fmt,
   sub,
@@ -25,11 +26,14 @@ function Kpi({
   fmt(n: number | null): string
   sub?: ReactNode
   valueClass?: string
+  hint?: string
 }) {
   const shown = useCountUp(n ?? 0)
   return (
     <div className="min-w-0 px-4 py-3.5 sm:px-5 sm:py-4 max-sm:last:col-span-2">
-      <div className="text-[12px] text-muted">{label}</div>
+      <div className="text-[12px] text-muted" title={hint}>
+        {label}
+      </div>
       <div className={clsx('num mt-1 text-[22px] leading-none sm:text-[24px] tracking-tight', valueClass)}>{n === null ? fmt(null) : fmt(shown)}</div>
       {sub && <div className="num mt-2 truncate text-[11px] text-faint">{sub}</div>}
     </div>
@@ -193,7 +197,7 @@ export default function Overview() {
     <div className="stagger space-y-4">
       <section className="grid grid-cols-2 divide-line rounded-xl border border-line bg-surface sm:grid-cols-3 lg:grid-cols-5 lg:divide-x [&>*]:border-line max-lg:[&>*]:border-b">
         <Kpi label={t('kpi.netR')} n={s.netR} fmt={fmtR} valueClass={tone(s.netR)} sub={t('kpi.wl', { w: s.wins, l: s.losses, b: s.breakeven })} />
-        <Kpi label={t('kpi.winRate')} n={s.winRate} fmt={fmtPct} sub={t('kpi.streaks', { w: s.bestWinStreak, l: s.worstLossStreak })} />
+        <Kpi label={t('kpi.winRate')} hint={t('kpi.winRateHint')} n={s.winRate} fmt={fmtPct} sub={t('kpi.streaks', { w: s.bestWinStreak, l: s.worstLossStreak })} />
         <Kpi label={t('kpi.avgWin')} n={s.avgWin} fmt={fmtR} valueClass={tone(s.avgWin)} />
         <Kpi label={t('kpi.maxDd')} n={-s.maxDrawdown} fmt={(v) => (v ? fmtR(v) : '0R')} valueClass={s.maxDrawdown ? 'text-neg' : ''} />
         <Kpi label={t('kpi.trades')} n={s.closed} fmt={(v) => String(Math.round(v ?? 0))} sub={t('kpi.missedSub', { m: s.missed })} />
