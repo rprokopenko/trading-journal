@@ -13,6 +13,7 @@ A trading journal I built for my own trading. Every trade is logged in R (multip
 - Sign in with Google. Each user sees only their own trades.
 - Keep several strategies apart. The switcher in the header limits every page to one strategy, or shows them all together.
 - Log trades with dates, result, planned and realised R, an optional direction, setup tags, notes and chart screenshots (paste with Ctrl+V).
+- Filter every page by period, symbol, direction and tags (e.g. only trades tagged "Mistake").
 - Overview: equity curve with drawdown, results by month, win rate (breakevens excluded), and a breakdown by setup, move type, direction and symbol.
 - P&L calendar by day and week.
 - Missed trades are tracked separately to show how much R was left on the table.
