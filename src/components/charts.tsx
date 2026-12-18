@@ -19,7 +19,7 @@ function TipRow({ k, v, className }: { k: string; v: string; className?: string 
   )
 }
 
-export function EquityChart({ data }: { data: EquityPoint[] }) {
+export function EquityChart({ data, money }: { data: EquityPoint[]; money?: (r: number) => string }) {
   const { t, lang } = usePrefs()
   const [lo, hi] = useMemo(() => {
     const ys = data.map((d) => d.equity)
@@ -45,8 +45,8 @@ export function EquityChart({ data }: { data: EquityPoint[] }) {
                     <div className="mb-1 font-sans text-fg">
                       {t('chart.trade')} #{p.n} <span className="text-muted">· {fmtDate(p.date, lang, true)}</span>
                     </div>
-                    <TipRow k="R" v={fmtR(p.r)} className={p.r > 0 ? 'text-pos' : p.r < 0 ? 'text-neg' : ''} />
-                    <TipRow k={t('kpi.netR')} v={fmtR(p.equity)} />
+                    <TipRow k="R" v={fmtR(p.r) + (money ? ` · ${money(p.r)}` : '')} className={p.r > 0 ? 'text-pos' : p.r < 0 ? 'text-neg' : ''} />
+                    <TipRow k={t('kpi.netR')} v={fmtR(p.equity) + (money ? ` · ${money(p.equity)}` : '')} />
                     <TipRow k={t('chart.drawdown')} v={fmtR(p.drawdown)} />
                   </TipBox>
                 )

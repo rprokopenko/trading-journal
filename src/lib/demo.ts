@@ -122,11 +122,24 @@ function buildIntradayTrades(strategy_id: string): Trade[] {
   return trades
 }
 
+const shiftIso = (d: string) => new Date(Date.parse(d) + demoShiftDays() * DAY).toISOString().slice(0, 10)
+
 export function buildDemo(): { strategies: Strategy[]; trades: Trade[] } {
   const created_at = '2026-06-01T00:00:00.000Z'
   const strategies: Strategy[] = [
-    { id: crypto.randomUUID(), name: 'Swing 4H', created_at },
-    { id: crypto.randomUUID(), name: 'Intraday 3m', created_at: '2026-06-01T00:00:01.000Z' },
+    { id: crypto.randomUUID(), name: 'Swing 4H', settings: { account: 25000, riskPct: 1, currency: '$' }, created_at },
+    {
+      id: crypto.randomUUID(),
+      name: 'Intraday 3m',
+      // A 100k prop challenge, under way: about two thirds of the target.
+      settings: {
+        account: 100000,
+        riskPct: 0.5,
+        currency: '$',
+        challenge: { enabled: true, targetPct: 10, dailyLossPct: 5, maxLossPct: 10, start: shiftIso('2026-11-09'), minDays: 4 },
+      },
+      created_at: '2026-06-01T00:00:01.000Z',
+    },
   ]
   const trades = [...buildSwingTrades(strategies[0].id), ...buildIntradayTrades(strategies[1].id)]
   return { strategies, trades: shiftTrades(trades, demoShiftDays()) }

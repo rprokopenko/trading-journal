@@ -37,6 +37,12 @@ create table if not exists public.strategies (
 );
 create unique index if not exists strategies_user_name_idx on public.strategies (user_id, lower(name));
 
+-- Per-strategy settings: account size, risk per trade, prop challenge rules (see src/lib/money.ts).
+alter table public.strategies add column if not exists settings jsonb not null default '{}'::jsonb;
+alter table public.strategies drop constraint if exists strategies_settings_ok;
+alter table public.strategies add constraint strategies_settings_ok
+  check (jsonb_typeof(settings) = 'object' and pg_column_size(settings) <= 4096);
+
 alter table public.trades add column if not exists strategy_id uuid;
 
 -- Trades saved before strategies existed go into a "Main" strategy of their owner.

@@ -4,6 +4,7 @@ import { supabase, cloudEnabled } from './lib/supabase'
 import { cloudRepo, demoRepo, resetDemo, type Repo } from './lib/repo'
 import { translate, type Key, type Lang } from './lib/i18n'
 import type { NumberedTrade, Strategy, Trade, TradeInput } from './lib/types'
+import { moneyPerR, type StrategySettings } from './lib/money'
 import { numberTrades } from './lib/stats'
 import { rangeBounds, type Range } from './lib/period'
 import type { ImportItem } from './lib/notion'
@@ -152,6 +153,13 @@ interface Journal {
   addStrategy(name: string): Promise<Strategy>
   renameStrategy(id: string, name: string): Promise<void>
   removeStrategy(id: string): Promise<void>
+  saveStrategySettings(id: string, settings: StrategySettings): Promise<void>
+  /** The open strategy, or null in the "all strategies" view. */
+  strategy: Strategy | null
+  /** A trade's result in money, when its strategy has an account size and risk set. */
+  moneyOf(t: Trade): number | null
+  /** The currency every visible trade shares, or null if money can't be summed across them. */
+  currency: string | null
   trades: NumberedTrade[] // every trade of the current strategy, numbered
   filtered: NumberedTrade[] // after global filters
   loading: boolean
@@ -241,6 +249,22 @@ export function JournalProvider({ children }: { children: ReactNode }) {
   }, [raw])
 
   const numbered = useMemo(() => numberPerStrategy(raw), [raw])
+
+  // Money: 1R in each strategy's currency; summable only when every strategy in view has it, in one currency.
+  const perR = useMemo(() => new Map(strategies.map((s) => [s.id, moneyPerR(s.settings)])), [strategies])
+  const moneyOf = useCallback(
+    (t: Trade) => {
+      const k = perR.get(t.strategy_id)
+      return k && t.rr !== null && t.result !== 'missed' ? t.rr * k : null
+    },
+    [perR],
+  )
+  const currency = useMemo(() => {
+    const inView = strategies.filter((s) => strategyId === ALL || s.id === strategyId)
+    if (!inView.length || inView.some((s) => !perR.get(s.id))) return null
+    const cs = new Set(inView.map((s) => s.settings.currency || '$'))
+    return cs.size === 1 ? [...cs][0] : null
+  }, [strategies, strategyId, perR])
   const trades = useMemo(() => (strategyId === ALL ? numbered : numbered.filter((t) => t.strategy_id === strategyId)), [numbered, strategyId])
   const filtered = useMemo(
     () =>
@@ -270,6 +294,13 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         const s = await repo.renameStrategy(id, name)
         setStrategies((xs) => xs.map((x) => (x.id === id ? s : x)))
       },
+      async saveStrategySettings(id, settings) {
+        const s = await repo.saveStrategySettings(id, settings)
+        setStrategies((xs) => xs.map((x) => (x.id === id ? s : x)))
+      },
+      strategy: strategies.find((s) => s.id === strategyId) ?? null,
+      moneyOf,
+      currency,
       async removeStrategy(id) {
         const gone = raw.filter((t) => t.strategy_id === id)
         await repo.removeStrategy(id)
@@ -351,7 +382,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         await load()
       },
     }),
-    [repo, raw, trades, filtered, loading, error, filters, load, strategies, strategyId, setStrategyId, strategyCounts, targetStrategy],
+    [repo, raw, trades, filtered, loading, error, filters, load, strategies, strategyId, setStrategyId, strategyCounts, targetStrategy, moneyOf, currency],
   )
 
   return <JournalCtx.Provider value={value}>{children}</JournalCtx.Provider>

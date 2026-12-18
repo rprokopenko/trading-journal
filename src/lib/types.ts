@@ -1,3 +1,5 @@
+import type { StrategySettings } from './money'
+
 export type Direction = 'long' | 'short'
 export type Result = 'take' | 'loss' | 'breakeven' | 'missed'
 
@@ -6,6 +8,7 @@ export const RESULTS: Result[] = ['take', 'loss', 'breakeven', 'missed']
 export interface Strategy {
   id: string
   name: string
+  settings: StrategySettings
   created_at: string
 }
 

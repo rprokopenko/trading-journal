@@ -11,6 +11,8 @@ import { EquityChart, MonthlyChart } from '../components/charts'
 import { EmptyState } from '../components/EmptyState'
 import { MultiSelect } from '../components/Dropdown'
 import TradeDrawer from '../components/TradeDrawer'
+import { fmtMoney, moneyPerR } from '../lib/money'
+import { ChallengePanel } from '../components/ChallengePanel'
 import { useCountUp } from '../lib/motion'
 
 function Kpi({
@@ -150,7 +152,7 @@ type View = 'chart' | 'table'
 
 export default function Overview() {
   const { t, lang } = usePrefs()
-  const { filtered, loading } = useJournal()
+  const { filtered, loading, moneyOf, currency, strategy } = useJournal()
   const [dim, setDim] = useState<Dim>('setups')
   const [picked, setPicked] = useState<Record<Dim, string[]>>({ setups: [], move: [], direction: [], symbol: [] })
   const [editing, setEditing] = useState<NumberedTrade | null>(null)
@@ -158,6 +160,10 @@ export default function Overview() {
   const [moView, setMoView] = useState<View>('chart')
 
   const s = useMemo(() => summarize(filtered), [filtered])
+  const netMoney = useMemo(() => filtered.reduce((a, x) => a + (moneyOf(x) ?? 0), 0), [filtered, moneyOf])
+  // 1R in money is one constant only inside a single strategy.
+  const perR = strategy ? moneyPerR(strategy.settings) : null
+  const money = perR ? (r: number) => fmtMoney(r * perR, strategy?.settings.currency || '$') : undefined
   const missedTrades = useMemo(() => filtered.filter((x) => x.result === 'missed').sort((a, b) => b.n - a.n), [filtered])
   const curve = useMemo(() => equityCurve(filtered), [filtered])
   const months = useMemo(() => byMonth(filtered), [filtered])
@@ -195,8 +201,20 @@ export default function Overview() {
 
   return (
     <div className="stagger space-y-4">
+      <ChallengePanel />
       <section className="grid grid-cols-2 divide-line rounded-xl border border-line bg-surface sm:grid-cols-3 lg:grid-cols-5 lg:divide-x [&>*]:border-line max-lg:[&>*]:border-b">
-        <Kpi label={t('kpi.netR')} n={s.netR} fmt={fmtR} valueClass={tone(s.netR)} sub={t('kpi.wl', { w: s.wins, l: s.losses, b: s.breakeven })} />
+        <Kpi
+          label={t('kpi.netR')}
+          n={s.netR}
+          fmt={fmtR}
+          valueClass={tone(s.netR)}
+          sub={
+            <>
+              {currency && <span className={tone(netMoney)}>{fmtMoney(netMoney, currency)} · </span>}
+              {t('kpi.wl', { w: s.wins, l: s.losses, b: s.breakeven })}
+            </>
+          }
+        />
         <Kpi label={t('kpi.winRate')} hint={t('kpi.winRateHint')} n={s.winRate} fmt={fmtPct} sub={t('kpi.streaks', { w: s.bestWinStreak, l: s.worstLossStreak })} />
         <Kpi label={t('kpi.avgWin')} n={s.avgWin} fmt={fmtR} valueClass={tone(s.avgWin)} />
         <Kpi label={t('kpi.maxDd')} n={-s.maxDrawdown} fmt={(v) => (v ? fmtR(v) : '0R')} valueClass={s.maxDrawdown ? 'text-neg' : ''} />
@@ -206,7 +224,7 @@ export default function Overview() {
       <Card title={t('chart.equity')} sub={t('chart.equitySub')} action={viewToggle(eqView, setEqView)}>
         {eqView === 'chart' ? (
           <div className="pt-2 pb-3">
-            <EquityChart data={curve} />
+            <EquityChart data={curve} money={money} />
           </div>
         ) : (
           <div className="mt-3 max-h-[340px] overflow-auto border-t border-line">

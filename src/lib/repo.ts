@@ -1,5 +1,6 @@
 import { createStore, get, set, del, keys } from 'idb-keyval'
 import { supabase } from './supabase'
+import type { StrategySettings } from './money'
 import { clampInput, migrateTrade, type Strategy, type Trade, type TradeInput } from './types'
 import { buildDemo, demoShiftDays, shiftTrades } from './demo'
 import { compressImage } from './image'
@@ -23,12 +24,13 @@ export interface Repo {
   listStrategies(): Promise<Strategy[]>
   createStrategy(name: string): Promise<Strategy>
   renameStrategy(id: string, name: string): Promise<Strategy>
+  saveStrategySettings(id: string, settings: StrategySettings): Promise<Strategy>
   /** Deletes the strategy and every trade in it. */
   removeStrategy(id: string): Promise<void>
 }
 
 const uid = () => crypto.randomUUID()
-const STRATEGY_COLUMNS = 'id,name,created_at'
+const STRATEGY_COLUMNS = 'id,name,settings,created_at'
 const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ').slice(0, 60)
 const extOf = (file: Blob) => (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')
 
@@ -132,6 +134,11 @@ export function cloudRepo(userId: string): Repo {
       if (error) throw error
       return data
     },
+    async saveStrategySettings(id, settings) {
+      const { data, error } = await db.from('strategies').update({ settings }).eq('id', id).select(STRATEGY_COLUMNS).single()
+      if (error) throw error
+      return data
+    },
     async removeStrategy(id) {
       // Trades go with it (on delete cascade in the schema).
       const { error } = await db.from('strategies').delete().eq('id', id)
@@ -151,7 +158,8 @@ const blobUrls = new Map<string, string>()
 
 async function readStrategies(): Promise<Strategy[]> {
   await readAll()
-  return (await get<Strategy[]>(STRATEGIES_KEY, store)) ?? []
+  const list = (await get<Strategy[]>(STRATEGIES_KEY, store)) ?? []
+  return list.map((s) => ({ ...s, settings: s.settings ?? {} }))
 }
 
 async function readAll(): Promise<Trade[]> {
@@ -170,11 +178,17 @@ async function readAll(): Promise<Trade[]> {
   if (want !== had) {
     trades = shiftTrades(trades, want - had)
     await set(TRADES_KEY, trades, store)
+    // The challenge start date moves with the trades.
+    strategies = strategies?.map((s) => {
+      const c = s.settings?.challenge
+      return c?.start ? { ...s, settings: { ...s.settings, challenge: { ...c, start: shiftTrades([{ opened_at: c.start } as Trade], want - had)[0].opened_at } } } : s
+    })
+    await set(STRATEGIES_KEY, strategies, store)
     await set(SHIFT_KEY, want, store)
   }
   // Demo data saved before strategies existed: put it all into one.
   if (!strategies?.length) {
-    strategies = [{ id: uid(), name: 'Main', created_at: new Date().toISOString() }]
+    strategies = [{ id: uid(), name: 'Main', settings: {}, created_at: new Date().toISOString() }]
     await set(STRATEGIES_KEY, strategies, store)
   }
   const fallback = strategies[0].id
@@ -261,13 +275,19 @@ export function demoRepo(): Repo {
     listStrategies: readStrategies,
     async createStrategy(name) {
       const strategies = await readStrategies()
-      const s: Strategy = { id: uid(), name: cleanName(name), created_at: new Date().toISOString() }
+      const s: Strategy = { id: uid(), name: cleanName(name), settings: {}, created_at: new Date().toISOString() }
       await set(STRATEGIES_KEY, [...strategies, s], store)
       return s
     },
     async renameStrategy(id, name) {
       const strategies = await readStrategies()
       const next = strategies.map((s) => (s.id === id ? { ...s, name: cleanName(name) } : s))
+      await set(STRATEGIES_KEY, next, store)
+      return next.find((s) => s.id === id)!
+    },
+    async saveStrategySettings(id, settings) {
+      const strategies = await readStrategies()
+      const next = strategies.map((s) => (s.id === id ? { ...s, settings } : s))
       await set(STRATEGIES_KEY, next, store)
       return next.find((s) => s.id === id)!
     },
