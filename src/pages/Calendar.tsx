@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useJournal, usePrefs, passesTags } from '../state'
 import type { NumberedTrade } from '../lib/types'
-import { isClosed } from '../lib/stats'
+import { isClosed, isMistake } from '../lib/stats'
 import { fmtDate, fmtR, tone } from '../lib/format'
 import { Button } from '../components/ui'
 import { ResultBadge } from '../components/ResultBadge'
@@ -19,6 +19,7 @@ interface Day {
   r: number
   closed: NumberedTrade[]
   missed: NumberedTrade[]
+  mistakes: number
 }
 
 export default function CalendarPage() {
@@ -40,10 +41,11 @@ export default function CalendarPage() {
     for (const tr of filtered) {
       const d = dayOf(tr)
       if (!d) continue
-      const day = map.get(d) ?? { r: 0, closed: [], missed: [] }
+      const day = map.get(d) ?? { r: 0, closed: [], missed: [], mistakes: 0 }
       if (isClosed(tr)) {
         day.closed.push(tr)
         day.r = round(day.r + (tr.rr as number))
+        if (isMistake(tr)) day.mistakes++
       } else if (tr.result === 'missed') day.missed.push(tr)
       map.set(d, day)
     }
@@ -169,10 +171,20 @@ export default function CalendarPage() {
                             <div className="mt-0.5 text-[11px] text-muted max-sm:hidden">{t('cal.trades', { n: day.closed.length })}</div>
                           </div>
                         )}
-                        {day && day.missed.length > 0 && (
-                          <div className="flex items-center gap-1.5 px-1 text-[11px] text-warn max-sm:justify-center">
-                            <span className="size-1.5 rounded-full bg-warn" />
-                            <span className="max-sm:hidden">{t('cal.missed', { n: day.missed.length })}</span>
+                        {day && (day.mistakes > 0 || day.missed.length > 0) && (
+                          <div className="flex flex-col gap-1 max-sm:flex-row max-sm:justify-center">
+                            {day.mistakes > 0 && (
+                              <div className="flex items-center gap-1.5 px-1 text-[11px] text-neg" title={t('cal.mistakes', { n: day.mistakes })}>
+                                <span className="size-1.5 rounded-full bg-neg" />
+                                <span className="max-sm:hidden">{t('cal.mistakes', { n: day.mistakes })}</span>
+                              </div>
+                            )}
+                            {day.missed.length > 0 && (
+                              <div className="flex items-center gap-1.5 px-1 text-[11px] text-warn" title={t('cal.missed', { n: day.missed.length })}>
+                                <span className="size-1.5 rounded-full bg-warn" />
+                                <span className="max-sm:hidden">{t('cal.missed', { n: day.missed.length })}</span>
+                              </div>
+                            )}
                           </div>
                         )}
                       </button>
@@ -231,7 +243,10 @@ export default function CalendarPage() {
               {selTrades.map((x) => (
                 <tr key={x.id} onClick={() => setEditing(x)} className="cursor-pointer border-t border-line/60 hover:bg-raised/60">
                   <td className="num w-px py-2 pr-3 pl-4 text-faint sm:pr-4 sm:pl-5">{x.n}</td>
-                  <td className="w-px py-2 pr-4 font-medium">{x.symbol}</td>
+                  <td className="w-px py-2 pr-4 font-medium whitespace-nowrap">
+                    {x.symbol}
+                    {isMistake(x) && <span className="ml-2 inline-block size-1.5 rounded-full bg-neg align-middle" title={t('mistakes.one')} />}
+                  </td>
                   <td className="w-px py-2 pr-4 whitespace-nowrap text-muted max-sm:hidden">
                     {x.direction ? <>{x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}</> : <span className="text-faint">—</span>}
                   </td>

@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, CircleX } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useJournal, usePrefs } from '../state'
-import { byMonth, equityCurve, groupBy, summarize, type GroupRow, type Summary } from '../lib/stats'
+import { byMonth, equityCurve, groupBy, isMistake, summarize, type GroupRow, type Summary } from '../lib/stats'
 import { fmtDate, fmtMonth, fmtPct, fmtR, tone } from '../lib/format'
 import type { NumberedTrade, Trade } from '../lib/types'
 import { Card, Segmented, Tag } from '../components/ui'
@@ -145,6 +145,62 @@ function MissedPanel({ trades, s, onOpen }: { trades: NumberedTrade[]; s: Summar
   )
 }
 
+const MISTAKE_ROWS = 8
+
+/** Closed trades tagged as mistakes: what they cost and what the result would be without them. */
+function MistakesPanel({ trades, s, onOpen }: { trades: NumberedTrade[]; s: Summary; onOpen(t: NumberedTrade): void }) {
+  const { t, lang } = usePrefs()
+  const r = Math.round(trades.reduce((a, x) => a + (x.rr ?? 0), 0) * 100) / 100
+  const losses = trades.filter((x) => (x.rr ?? 0) < 0).length
+  return (
+    <section className="rounded-xl border border-neg/30 bg-neg/[0.04]">
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 pt-4 pb-3 sm:px-5">
+        <div className="flex items-center gap-2 text-[13px] font-medium text-neg">
+          <CircleX size={14} /> {t('mistakes.title')}
+        </div>
+        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[12px] text-muted">
+          <span>
+            <span className={clsx('num mr-1.5 text-[16px] font-medium', tone(r))}>{fmtR(r)}</span>
+            {t('mistakes.result')}
+          </span>
+          <span>
+            <span className="num mr-1.5 text-[16px] text-fg">{trades.length}</span>
+            {t('mistakes.count', { n: s.closed })}
+          </span>
+          <span>
+            <span className="num mr-1.5 text-[16px] text-fg">{losses}</span>
+            {t('mistakes.losses')}
+          </span>
+        </div>
+      </header>
+      <table className="w-full border-t border-neg/15 text-[13px]">
+        <tbody>
+          {trades.slice(0, MISTAKE_ROWS).map((x) => (
+            <tr key={x.id} onClick={() => onOpen(x)} className="cursor-pointer border-b border-line/50 last:border-0 hover:bg-neg/[0.06]">
+              <td className="num w-px py-2 pr-3 pl-4 text-faint sm:pr-4 sm:pl-5">{x.n}</td>
+              <td className="w-px py-2 pr-3 whitespace-nowrap text-muted sm:pr-4">{fmtDate(x.closed_at ?? x.opened_at, lang)}</td>
+              <td className="w-px py-2 pr-4 font-medium">{x.symbol}</td>
+              <td className="w-px py-2 pr-4 whitespace-nowrap text-muted max-sm:hidden">
+                {x.direction ? <>{x.direction === 'long' ? '↗' : '↘'} {t(`dir.${x.direction}`)}</> : <span className="text-faint">—</span>}
+              </td>
+              <td className="max-w-0 truncate py-2 pr-4 text-muted">{x.notes.split('\n')[0] || x.setups.join(', ')}</td>
+              <td className={clsx('num w-px py-2 pr-4 text-right whitespace-nowrap sm:pr-5', tone(x.rr))}>{fmtR(x.rr)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-neg/15 px-4 py-2.5 text-[12px] text-muted sm:px-5">
+        <span>{t('mistakes.would', { now: fmtR(s.netR), then: fmtR(Math.round((s.netR - r) * 100) / 100) })}</span>
+        {trades.length > MISTAKE_ROWS && (
+          <Link to="/app/journal" className="text-faint hover:text-fg">
+            {t('missed.more', { n: trades.length - MISTAKE_ROWS })}
+          </Link>
+        )}
+      </p>
+    </section>
+  )
+}
+
 type Dim = 'setups' | 'move' | 'direction' | 'symbol'
 type View = 'chart' | 'table'
 
@@ -159,6 +215,7 @@ export default function Overview() {
 
   const s = useMemo(() => summarize(filtered), [filtered])
   const missedTrades = useMemo(() => filtered.filter((x) => x.result === 'missed').sort((a, b) => b.n - a.n), [filtered])
+  const mistakeTrades = useMemo(() => filtered.filter(isMistake).sort((a, b) => b.n - a.n), [filtered])
   const curve = useMemo(() => equityCurve(filtered), [filtered])
   const months = useMemo(() => byMonth(filtered), [filtered])
   const keysOf = useMemo(
@@ -308,6 +365,7 @@ export default function Overview() {
       </div>
 
       {s.missed > 0 && <MissedPanel trades={missedTrades} s={s} onOpen={setEditing} />}
+      {mistakeTrades.length > 0 && <MistakesPanel trades={mistakeTrades} s={s} onOpen={setEditing} />}
       {editing && <TradeDrawer trade={editing} onClose={() => setEditing(null)} />}
     </div>
   )

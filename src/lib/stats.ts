@@ -2,6 +2,12 @@ import type { NumberedTrade, Trade } from './types'
 
 export const isClosed = (t: Trade) => (t.result === 'take' || t.result === 'loss' || t.result === 'breakeven') && t.rr !== null
 
+/** Tags that mark a trade as a mistake: "Mistake", "Ошибка входа" and the like. */
+const MISTAKE_TAG = /^(mistake|error|ошибк|помилк)/i
+export const isMistakeTag = (tag: string) => MISTAKE_TAG.test(tag.trim())
+/** A closed trade tagged as a mistake. Missed trades are counted on their own, even when tagged. */
+export const isMistake = (t: Trade) => isClosed(t) && [...t.setups, ...t.move_types].some(isMistakeTag)
+
 /** Chronological numbering, like "Trade #" in a paper journal. */
 export function numberTrades(trades: Trade[]): NumberedTrade[] {
   return [...trades]
