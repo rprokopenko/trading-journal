@@ -3,5 +3,5 @@ export const OFFER = {
   monthly: '$8',
   yearly: '$70',
   /** Where buyers write: https://t.me/…, mailto:… Left empty, the contact button is hidden. */
-  contactUrl: '',
+  contactUrl: 'mailto:romanprokopenko.c@gmail.com',
 }

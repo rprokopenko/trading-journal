@@ -49,6 +49,7 @@ export default function AccessPage() {
             <p className="mt-4 text-[13px] leading-relaxed text-muted">
               {t('access.how')} <span className="font-medium break-all text-fg">{user?.email}</span>
             </p>
+            {OFFER.contactUrl && <p className="mt-1 text-[13px] break-all text-muted">{OFFER.contactUrl.replace(/^(https:\/\/|mailto:)/, '')}</p>}
           </>
         )}
 
