@@ -47,7 +47,7 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
 export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade | null; onClose(): void }) {
   const { t } = usePrefs()
-  const { repo, space, trades, save, remove, retag, strategies, strategyId } = useJournal()
+  const { repo, readOnly, space, trades, save, remove, retag, strategies, strategyId } = useJournal()
   const confirm = useConfirm()
   const initial = useMemo<TradeInput>(() => {
     if (!trade) {
@@ -457,13 +457,15 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
               <Trash2 size={14} /> {t('form.delete')}
             </Button>
           )}
-          <span className="ml-auto hidden text-[11px] text-faint sm:inline">{t('form.saveHint')}</span>
+          <span className="ml-auto hidden text-[11px] text-faint sm:inline">{t(readOnly ? 'access.readOnlyShort' : 'form.saveHint')}</span>
           <Button type="button" variant="ghost" onClick={() => close()}>
             {t('form.cancel')}
           </Button>
-          <Button type="submit" variant="primary" disabled={saving || uploading > 0}>
-            {saving ? t('form.saving') : t('form.save')}
-          </Button>
+          {!readOnly && (
+            <Button type="submit" variant="primary" disabled={saving || uploading > 0}>
+              {saving ? t('form.saving') : t('form.save')}
+            </Button>
+          )}
         </footer>
       </form>
 

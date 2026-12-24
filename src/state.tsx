@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { supabase, cloudEnabled } from './lib/supabase'
@@ -90,10 +90,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<Auth>(() => {
-    const mode: Mode = !ready ? 'loading' : user ? 'cloud' : demo ? 'demo' : 'signed-out'
+    // The demo goes first: someone signed in without access can still try it.
+    const mode: Mode = !ready ? 'loading' : demo ? 'demo' : user ? 'cloud' : 'signed-out'
     return {
       mode,
-      user,
+      user: mode === 'demo' ? null : user,
       async signInWithGoogle() {
         if (!supabase) return
         const { error } = await supabase.auth.signInWithOAuth({
@@ -109,12 +110,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async signOut() {
         sessionStorage.removeItem('demo')
         setDemo(false)
-        if (supabase && user) await supabase.auth.signOut()
+        // Leaving the demo returns a signed-in visitor to their account.
+        if (!demo && supabase && user) await supabase.auth.signOut()
       },
     }
   }, [ready, user, demo])
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>
+}
+
+/* --------------------------------------------------------------- access --- */
+
+/** Full access is given by the owner; the database enforces it, this only reflects it. */
+type AccessStatus = 'loading' | 'active' | 'expired' | 'none' | 'error'
+interface Access {
+  status: AccessStatus
+  /** When access ends or ended (ISO), null when it has no end. */
+  until: string | null
+  error: string | null
+  refresh(): Promise<void>
+}
+const AccessCtx = createContext<Access>(null!)
+export const useAccess = () => useContext(AccessCtx)
+
+export function AccessProvider({ children }: { children: ReactNode }) {
+  const { mode, user } = useAuth()
+  const userId = user?.id
+  const [state, setState] = useState<Omit<Access, 'refresh'>>({ status: 'loading', until: null, error: null })
+  const refresh = useCallback(async () => {
+    if (mode !== 'cloud' || !userId || !supabase) return
+    const { data, error } = await supabase.rpc('my_access').single<{ state: 'active' | 'expired' | 'none'; until: string | null }>()
+    setState(error ? { status: 'error', until: null, error: error.message } : { status: data.state, until: data.until, error: null })
+  }, [mode, userId])
+  useEffect(() => {
+    setState({ status: 'loading', until: null, error: null })
+    refresh()
+  }, [refresh])
+  const value = useMemo<Access>(() => (mode === 'demo' ? { status: 'active', until: null, error: null, refresh } : { ...state, refresh }), [mode, state, refresh])
+  return <AccessCtx.Provider value={value}>{children}</AccessCtx.Provider>
+}
+
+/** Once access ends, reading, exporting and deleting still work; anything that writes explains why it can't. */
+function withoutWrites(repo: Repo, message: () => string): Repo {
+  const refuse = () => Promise.reject(new Error(message()))
+  return { ...repo, create: refuse, createMany: refuse, update: refuse, uploadScreenshot: refuse, createStrategy: refuse, renameStrategy: refuse }
 }
 
 /* -------------------------------------------------------------- journal --- */
@@ -154,6 +193,8 @@ const NO_FILTERS: Filters = { range: 'all', from: null, to: null, symbol: '', di
 
 interface Journal {
   repo: Repo
+  /** Access has ended: nothing can be added or changed. */
+  readOnly: boolean
   /** Live journal or backtests, set by the page that is open. Everything below belongs to it. */
   space: Space
   /** Route prefix of the open space. */
@@ -200,7 +241,14 @@ function inRange(t: Trade, f: Filters) {
 export function JournalProvider({ children }: { children: ReactNode }) {
   const { mode, user } = useAuth()
   const userId = user?.id
-  const repo = useMemo(() => (mode === 'cloud' && userId ? cloudRepo(userId) : demoRepo()), [mode, userId])
+  const readOnly = useAccess().status === 'expired'
+  const { t } = usePrefs()
+  const tRef = useRef(t)
+  tRef.current = t
+  const repo = useMemo(() => {
+    if (mode !== 'cloud' || !userId) return demoRepo()
+    return readOnly ? withoutWrites(cloudRepo(userId), () => tRef.current('access.readOnly')) : cloudRepo(userId)
+  }, [mode, userId, readOnly])
   const [raw, setRaw] = useState<Trade[]>([])
   const [allStrategies, setStrategies] = useState<Strategy[]>([])
   const space: Space = useLocation().pathname.startsWith('/app/backtest') ? 'backtest' : 'live'
@@ -293,6 +341,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Journal>(
     () => ({
       repo,
+      readOnly,
       space,
       base: space === 'backtest' ? '/app/backtest' : '/app',
       strategies,
@@ -392,7 +441,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         await load()
       },
     }),
-    [repo, raw, trades, filtered, loading, error, filters, setFilters, load, space, allStrategies, strategies, strategyId, setStrategyId, strategyCounts, ensureTarget],
+    [repo, readOnly, raw, trades, filtered, loading, error, filters, setFilters, load, space, allStrategies, strategies, strategyId, setStrategyId, strategyCounts, ensureTarget],
   )
 
   return <JournalCtx.Provider value={value}>{children}</JournalCtx.Provider>

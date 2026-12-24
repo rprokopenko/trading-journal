@@ -12,7 +12,7 @@ const iconBtn = 'grid size-6 place-items-center rounded text-faint hover:bg-surf
 /** Picks the strategy the whole app is scoped to, and creates, renames or deletes strategies. */
 export function StrategySwitcher() {
   const { t } = usePrefs()
-  const { space, strategies, strategyId, setStrategyId, strategyCounts, addStrategy, renameStrategy, removeStrategy } = useJournal()
+  const { space, readOnly, strategies, strategyId, setStrategyId, strategyCounts, addStrategy, renameStrategy, removeStrategy } = useJournal()
   const confirm = useConfirm()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
@@ -132,9 +132,9 @@ export function StrategySwitcher() {
                     <span className="num text-[12px] text-faint group-hover:hidden [@media(hover:none)]:hidden">{strategyCounts[s.id] ?? 0}</span>
                   </button>
                   <span className="hidden items-center group-hover:flex [@media(hover:none)]:flex">
-                    <button type="button" onClick={() => startEdit(s.id, s.name)} className={iconBtn} aria-label={t('strat.rename')} title={t('strat.rename')}>
+                    {!readOnly && <button type="button" onClick={() => startEdit(s.id, s.name)} className={iconBtn} aria-label={t('strat.rename')} title={t('strat.rename')}>
                       <Pencil size={12} />
-                    </button>
+                    </button>}
                     {(strategies.length > 1 || space === 'backtest') && (
                       <button type="button" onClick={() => remove(s.id, s.name)} className={clsx(iconBtn, 'hover:text-neg')} aria-label={t('strat.remove')} title={t('strat.remove')}>
                         <Trash2 size={12} />
@@ -145,8 +145,8 @@ export function StrategySwitcher() {
               ),
             )}
           </div>
-          <div className="mx-2 my-1 h-px bg-line" />
-          {editing === 'new' ? (
+          {!readOnly && <div className="mx-2 my-1 h-px bg-line" />}
+          {readOnly ? null : editing === 'new' ? (
             editor
           ) : (
             <button type="button" onClick={() => startEdit('new')} className={clsx(row, 'text-muted hover:bg-raised hover:text-fg')}>

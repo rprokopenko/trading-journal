@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { useAuth } from './state'
-import { JournalProvider } from './state'
+import { AccessProvider, JournalProvider, useAccess, useAuth } from './state'
 import Landing from './pages/Landing'
+import AccessPage from './pages/Access'
 import Shell from './components/Shell'
 import { lazy, Suspense } from 'react'
 
@@ -9,6 +9,18 @@ const Overview = lazy(() => import('./pages/Overview'))
 const JournalPage = lazy(() => import('./pages/Journal'))
 const ComparePage = lazy(() => import('./pages/Compare'))
 const CalendarPage = lazy(() => import('./pages/Calendar'))
+
+/** The journal for those with access (read-only once it ends), the access page for the rest. */
+function Gate() {
+  const { status } = useAccess()
+  if (status === 'loading') return <div className="h-screen" />
+  if (status === 'none' || status === 'error') return <AccessPage />
+  return (
+    <JournalProvider>
+      <Shell />
+    </JournalProvider>
+  )
+}
 
 export default function App() {
   const { mode } = useAuth()
@@ -22,9 +34,9 @@ export default function App() {
         path="/app"
         element={
           signedIn ? (
-            <JournalProvider>
-              <Shell />
-            </JournalProvider>
+            <AccessProvider key={mode}>
+              <Gate />
+            </AccessProvider>
           ) : (
             <Navigate to="/" replace />
           )

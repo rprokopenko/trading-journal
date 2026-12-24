@@ -72,6 +72,89 @@ drop trigger if exists strategies_quota on public.strategies;
 create trigger strategies_quota before insert on public.strategies
   for each row execute function public.strategies_quota();
 
+-- Access: signing in is open to anyone, writing needs access given by the owner.
+-- Without it (or once it ends) an account can still read, export and delete its own data.
+do $$
+begin
+  if to_regclass('public.access') is null then
+    create table public.access (
+      user_id     uuid primary key references auth.users (id) on delete cascade,
+      until       timestamptz, -- null = no end date
+      created_at  timestamptz not null default now()
+    );
+    -- First run only: accounts that already keep a journal here stay as they are.
+    insert into public.access (user_id) select distinct user_id from public.trades;
+  end if;
+end $$;
+-- No policies on purpose: the app only learns its own state, through my_access().
+alter table public.access enable row level security;
+revoke all on public.access from anon, authenticated;
+
+create or replace function public.has_access() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.access a where a.user_id = auth.uid() and (a.until is null or a.until > now()))
+$$;
+revoke all on function public.has_access() from public, anon;
+grant execute on function public.has_access() to authenticated;
+
+-- What the app shows: active, expired or none.
+create or replace function public.my_access() returns table (state text, until timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select case when public.has_access() then 'active' when a.user_id is null then 'none' else 'expired' end, a.until
+  from (select 1) as one left join public.access a on a.user_id = auth.uid()
+$$;
+revoke all on function public.my_access() from public, anon;
+grant execute on function public.my_access() to authenticated;
+
+-- For the owner, in the SQL Editor only (see docs/access.md):
+--   select public.grant_access('someone@example.com', 30);  -- 30 days, added to what is left
+--   select public.grant_access('someone@example.com');      -- no end date
+--   select public.revoke_access('someone@example.com');
+--   select * from public.access_list();
+create or replace function public.grant_access(email text, days int default null) returns text
+language plpgsql set search_path = '' as $$
+declare
+  uid uuid;
+  ends timestamptz;
+begin
+  if days <= 0 then raise exception 'days must be positive'; end if;
+  select u.id into uid from auth.users u where lower(u.email) = lower(btrim(grant_access.email));
+  if uid is null then
+    raise exception 'No account for %. They need to sign in on the site once first.', grant_access.email;
+  end if;
+  insert into public.access as a (user_id, until)
+  values (uid, now() + make_interval(days => grant_access.days))
+  on conflict (user_id) do update set until = case
+    when grant_access.days is null or a.until is null then null
+    else greatest(a.until, now()) + make_interval(days => grant_access.days)
+  end
+  returning a.until into ends;
+  return grant_access.email || ': ' || coalesce('access until ' || to_char(ends, 'YYYY-MM-DD'), 'access without end date');
+end $$;
+
+create or replace function public.revoke_access(email text) returns text
+language plpgsql set search_path = '' as $$
+begin
+  update public.access a set until = now()
+  from auth.users u where u.id = a.user_id and lower(u.email) = lower(btrim(revoke_access.email));
+  if not found then raise exception '% has no access to revoke', revoke_access.email; end if;
+  return revoke_access.email || ': access ended, the journal is read-only';
+end $$;
+
+create or replace function public.access_list()
+returns table (email text, state text, until timestamptz, trades bigint, signed_up timestamptz, last_sign_in timestamptz)
+language sql stable set search_path = '' as $$
+  select u.email::text,
+    case when a.user_id is null then 'none' when a.until is null or a.until > now() then 'active' else 'expired' end,
+    a.until,
+    (select count(*) from public.trades t where t.user_id = u.id),
+    u.created_at,
+    u.last_sign_in_at
+  from auth.users u left join public.access a on a.user_id = u.id
+  order by u.created_at desc
+$$;
+revoke all on function public.grant_access(text, int), public.revoke_access(text), public.access_list() from public, anon, authenticated;
+
 grant select, insert, update, delete on public.strategies to authenticated;
 revoke all on public.strategies from anon;
 alter table public.strategies enable row level security;
@@ -80,8 +163,8 @@ drop policy if exists "strategies: owner insert" on public.strategies;
 drop policy if exists "strategies: owner update" on public.strategies;
 drop policy if exists "strategies: owner delete" on public.strategies;
 create policy "strategies: owner select" on public.strategies for select using (auth.uid() = user_id);
-create policy "strategies: owner insert" on public.strategies for insert with check (auth.uid() = user_id);
-create policy "strategies: owner update" on public.strategies for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "strategies: owner insert" on public.strategies for insert with check (auth.uid() = user_id and (select public.has_access()));
+create policy "strategies: owner update" on public.strategies for update using (auth.uid() = user_id) with check (auth.uid() = user_id and (select public.has_access()));
 create policy "strategies: owner delete" on public.strategies for delete using (auth.uid() = user_id);
 
 -- Sanity limits, enforced by the database so they hold even for requests that skip the app.
@@ -131,8 +214,8 @@ drop policy if exists "trades: owner update" on public.trades;
 drop policy if exists "trades: owner delete" on public.trades;
 
 create policy "trades: owner select" on public.trades for select using (auth.uid() = user_id);
-create policy "trades: owner insert" on public.trades for insert with check (auth.uid() = user_id);
-create policy "trades: owner update" on public.trades for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "trades: owner insert" on public.trades for insert with check (auth.uid() = user_id and (select public.has_access()));
+create policy "trades: owner update" on public.trades for update using (auth.uid() = user_id) with check (auth.uid() = user_id and (select public.has_access()));
 create policy "trades: owner delete" on public.trades for delete using (auth.uid() = user_id);
 
 create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
@@ -158,6 +241,7 @@ create policy "screenshots: owner write" on storage.objects for insert
   with check (
     bucket_id = 'screenshots'
     and (storage.foldername(name))[1] = auth.uid()::text
+    and (select public.has_access())
     and (select count(*) from storage.objects o
          where o.bucket_id = 'screenshots' and (storage.foldername(o.name))[1] = auth.uid()::text) < 3000
   );

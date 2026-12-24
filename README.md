@@ -10,7 +10,7 @@ A trading journal I built for my own trading. Every trade is logged in R (multip
 
 ## What it does
 
-- Sign in with Google. Each user sees only their own trades.
+- Sign in with Google. Each user sees only their own trades. The demo is open to everyone; keeping a journal needs access [given by the owner](docs/access.md).
 - Keep several strategies apart. The switcher in the header limits every page to one strategy, or shows them all together.
 - Log trades with dates, result, planned and realised R, an optional direction, setup tags, notes and chart screenshots (paste with Ctrl+V).
 - Filter every page by period, symbol, direction and tags (e.g. untick "Mistake" to see results without mistakes).
@@ -35,6 +35,7 @@ React 19 · TypeScript · Vite · Tailwind CSS v4 · Recharts · Supabase (Postg
 - **Notion import.** `src/lib/notion.ts` reads a Notion "Markdown & CSV" export (zip or folder), matches each table row to its page and uploads that page's images to the trade.
 - **Screenshots are compressed in the browser.** Before upload, images are scaled to at most 2560 px and re-encoded as WebP, often several times smaller; the original is kept if that doesn't help.
 - **Bulk work in batches.** Imports insert 200 rows per request and upload screenshots a few at a time, so a large Notion export doesn't flood the API.
+- **Access enforced by Postgres.** Writing requires an active access record, checked by the RLS policies, so hiding buttons is not what protects it. When access ends the journal turns read-only: people keep their data and can export it.
 - **Limits enforced by Postgres.** Check constraints cap field lengths, and triggers cap trades, strategies and stored files per user, so a script holding a valid session can't fill the database.
 - **Strict security headers.** `vercel.json` sets a Content Security Policy that allows scripts only from the site itself and network requests only to its Supabase project, plus HSTS and frame blocking.
 - **The demo stays current.** Sample trades are generated once and shifted forward by whole weeks, so the latest ones are always recent and fall on the same weekdays.

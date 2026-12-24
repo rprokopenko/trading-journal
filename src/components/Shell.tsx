@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { CalendarDays, FlaskConical, LayoutDashboard, List, LogOut, Moon, RotateCcw, Sun } from 'lucide-react'
-import { useAuth, useJournal, usePrefs } from '../state'
+import { useAccess, useAuth, useJournal, usePrefs } from '../state'
+import { fmtDate } from '../lib/format'
+import { OFFER } from '../lib/offer'
 import { Logo } from './Logo'
 import { Menu, MenuItem, Tag } from './ui'
 import { Dropdown, MultiSelect } from './Dropdown'
@@ -14,7 +16,8 @@ import { distinctValues } from '../lib/stats'
 export default function Shell() {
   const { t, theme, toggleTheme, lang, setLang } = usePrefs()
   const { mode, user, signOut } = useAuth()
-  const { trades, filters, setFilters, resetDemoData, space } = useJournal()
+  const { trades, filters, setFilters, resetDemoData, space, readOnly } = useJournal()
+  const { until } = useAccess()
   const symbols = distinctValues(trades, (x) => [x.symbol])
   // Setups and move types share one list, most used first. Every tag starts ticked; unticking one hides
   // the trades that carry it. Hidden tags stay listed even when no trade in view has them.
@@ -116,6 +119,7 @@ export default function Shell() {
                   <div className="px-2 py-1.5">
                     <div className="truncate text-[13px] font-medium">{name}</div>
                     {user?.email && <div className="truncate text-[12px] text-muted">{user.email}</div>}
+                    {until && !readOnly && <div className="mt-1 text-[12px] text-faint">{t('access.until', { d: fmtDate(until.slice(0, 10), lang, true) })}</div>}
                   </div>
                   <div className="my-1 h-px bg-line" />
                   {mode === 'demo' && (
@@ -140,6 +144,19 @@ export default function Shell() {
       </header>
 
       <div className="mx-auto max-w-[1320px] px-3 sm:px-5">
+        {readOnly && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-warn/30 bg-warn/[0.06] px-4 py-2.5 text-[13px]">
+            <span>
+              {until && <>{t('access.ended', { d: fmtDate(until.slice(0, 10), lang, true) })} </>}
+              <span className="text-muted">{t('access.readOnly')}</span>
+            </span>
+            {OFFER.contactUrl && (
+              <a href={OFFER.contactUrl} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-4">
+                {t('access.renew')}
+              </a>
+            )}
+          </div>
+        )}
         {space === 'backtest' && (
           <nav aria-label={t('nav.backtest')} className="flex gap-5 border-b border-line px-1 pt-1">
             {backtestLinks.map((l) => (

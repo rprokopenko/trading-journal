@@ -43,7 +43,7 @@ function durationDays(x: { opened_at: string | null; closed_at: string | null })
 
 export default function JournalPage() {
   const { t, lang } = usePrefs()
-  const { filtered, trades, loading, error, importMany, importItems, removeAll, strategies, strategyId, exportBackup, planRestore, restore } = useJournal()
+  const { readOnly, filtered, trades, loading, error, importMany, importItems, removeAll, strategies, strategyId, exportBackup, planRestore, restore } = useJournal()
   const backupRef = useRef<HTMLInputElement>(null)
   const strategyName = (id: string) => strategies.find((s) => s.id === id)?.name ?? ''
   // In the "all strategies" view each trade says which strategy it belongs to.
@@ -62,7 +62,7 @@ export default function JournalPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (editing || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return
+      if (readOnly || editing || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return
       if (e.key === 'n') {
         e.preventDefault()
         setEditing('new')
@@ -70,7 +70,7 @@ export default function JournalPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [editing])
+  }, [editing, readOnly])
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -242,6 +242,7 @@ export default function JournalPage() {
           >
             {(close) => (
               <>
+                {!readOnly && <>
                 <MenuItem onClick={() => (close(), zipRef.current?.click())}>
                   <FileArchive size={14} /> {t('journal.notionZip')}
                 </MenuItem>
@@ -252,6 +253,7 @@ export default function JournalPage() {
                 <MenuItem onClick={() => (close(), fileRef.current?.click())}>
                   <Upload size={14} /> {t('journal.import')}
                 </MenuItem>
+                </>}
                 <MenuItem onClick={() => (close(), exportCsv())}>
                   <Download size={14} /> {t('journal.export')}
                 </MenuItem>
@@ -259,9 +261,11 @@ export default function JournalPage() {
                 <MenuItem onClick={() => (close(), backup())}>
                   <DatabaseBackup size={14} /> {t('backup.download')}
                 </MenuItem>
-                <MenuItem onClick={() => (close(), backupRef.current?.click())}>
-                  <ArchiveRestore size={14} /> {t('backup.restoreFrom')}
-                </MenuItem>
+                {!readOnly && (
+                  <MenuItem onClick={() => (close(), backupRef.current?.click())}>
+                    <ArchiveRestore size={14} /> {t('backup.restoreFrom')}
+                  </MenuItem>
+                )}
                 {trades.length > 0 && (
                   <>
                     <div className="my-1 h-px bg-line" />
@@ -273,10 +277,10 @@ export default function JournalPage() {
               </>
             )}
           </Menu>
-          <Button variant="primary" onClick={() => setEditing('new')}>
+          {!readOnly && <Button variant="primary" onClick={() => setEditing('new')}>
             <Plus size={15} /> {t('journal.new')}
             <kbd className="num ml-1 rounded max-sm:hidden border border-accent-fg/25 px-1 text-[10px] leading-4 opacity-60">N</kbd>
-          </Button>
+          </Button>}
         </div>
         <input
           ref={zipRef}
@@ -457,7 +461,7 @@ export default function JournalPage() {
           </table>
         </div>
         {!loading && rows.length === 0 && (
-          <EmptyState action={<Button variant="outline" onClick={() => setEditing('new')}><Plus size={14} /> {t('journal.new')}</Button>} />
+          <EmptyState action={!readOnly && <Button variant="outline" onClick={() => setEditing('new')}><Plus size={14} /> {t('journal.new')}</Button>} />
         )}
         {loading && <p className="px-4 py-10 text-center text-[13px] text-muted">{t('common.loading')}</p>}
         {rows.length > 0 && (
