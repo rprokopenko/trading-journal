@@ -1,10 +1,8 @@
 const en = {
   'app.tagline': 'A quiet place to log trades and find out what actually works.',
-  'landing.price': "The demo is free. Your own journal: {m} a month or {y} a year.",
-  'access.title': "Get full access",
-  'access.body': "You are signed in, but this account has no access yet. With it you keep your own journal: trades, screenshots, statistics and backtests. The demo stays free.",
-  'access.monthly': "A month",
-  'access.yearly': "A year",
+  'landing.invite': 'The demo is open to everyone. Your own journal is by invitation.',
+  'access.title': "Access by invitation",
+  'access.body': "You are signed in, but this account has no access yet. With it you keep your own journal: trades, screenshots, statistics and backtests. The demo is open to everyone.",
   'access.how': "Write to us and mention this email, access is opened for it:",
   'access.contact': "Write to us",
   'access.check': "I have access, check again",
@@ -251,11 +249,9 @@ export type Lang = 'en' | 'ru'
 
 const ru: Record<Key, string> = {
   'app.tagline': 'Спокойное место, чтобы вести сделки и понять, что реально работает.',
-  'landing.price': "Демо бесплатно. Свой журнал: {m} в месяц или {y} в год.",
-  'access.title': "Получить полный доступ",
-  'access.body': "Вы вошли, но у этого аккаунта пока нет доступа. С ним у вас будет свой журнал: сделки, скриншоты, статистика и бэктесты. Демо остаётся бесплатным.",
-  'access.monthly': "Месяц",
-  'access.yearly': "Год",
+  'landing.invite': 'Демо открыто для всех. Свой журнал — по приглашению.',
+  'access.title': "Доступ по приглашению",
+  'access.body': "Вы вошли, но у этого аккаунта пока нет доступа. С ним у вас будет свой журнал: сделки, скриншоты, статистика и бэктесты. Демо открыто для всех.",
   'access.how': "Напишите нам и укажите эту почту, доступ откроется для неё:",
   'access.contact': "Написать",
   'access.check': "Доступ есть, проверить",

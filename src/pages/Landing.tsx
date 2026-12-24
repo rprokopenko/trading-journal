@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { Moon, Sun } from 'lucide-react'
 import { useAuth, usePrefs } from '../state'
 import { cloudEnabled } from '../lib/supabase'
-import { OFFER } from '../lib/offer'
 import { Logo } from '../components/Logo'
 import { Button } from '../components/ui'
 import { buildDemo } from '../lib/demo'
@@ -110,7 +109,7 @@ export default function Landing() {
             </Button>
           </div>
           <p className="mt-3 text-[12px] text-faint">{cloudEnabled ? t('landing.demoNote') : t('landing.noCloud')}</p>
-          {cloudEnabled && <p className="mt-1 text-[12px] text-muted">{t('landing.price', { m: OFFER.monthly, y: OFFER.yearly })}</p>}
+          {cloudEnabled && <p className="mt-1 text-[12px] text-muted">{t('landing.invite')}</p>}
           {error && <p className="mt-2 text-[12px] text-neg">{error}</p>}
         </div>
         <div className="anim-rise [animation-delay:150ms]">

@@ -22,4 +22,4 @@ select public.revoke_access('someone@example.com');
 - When access ends, the journal stays readable and can be exported or deleted; adding and editing stop.
 - Accounts that already had trades when this was introduced keep access without an end date.
 
-Prices and the contact link are in [`src/lib/offer.ts`](../src/lib/offer.ts).
+The contact link is in [`src/lib/offer.ts`](../src/lib/offer.ts).

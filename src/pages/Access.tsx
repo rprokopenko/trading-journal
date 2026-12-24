@@ -3,9 +3,9 @@ import { LogOut } from 'lucide-react'
 import { useAccess, useAuth, usePrefs } from '../state'
 import { Logo } from '../components/Logo'
 import { Button } from '../components/ui'
-import { OFFER } from '../lib/offer'
+import { CONTACT_URL } from '../lib/offer'
 
-/** Signed in, but without access: what it costs, how to get it, and the way back to the demo. */
+/** Signed in, but without access: how to get it, and the way back to the demo. */
 export default function AccessPage() {
   const { t, lang, setLang } = usePrefs()
   const { user, enterDemo, signOut } = useAuth()
@@ -38,24 +38,16 @@ export default function AccessPage() {
 
         {!failed && (
           <>
-            <dl className="mt-6 divide-y divide-line rounded-xl border border-line bg-surface text-[14px]">
-              {(['monthly', 'yearly'] as const).map((k) => (
-                <div key={k} className="flex items-baseline justify-between px-4 py-3">
-                  <dt className="text-muted">{t(`access.${k}`)}</dt>
-                  <dd className="num text-[17px] font-medium">{OFFER[k]}</dd>
-                </div>
-              ))}
-            </dl>
             <p className="mt-4 text-[13px] leading-relaxed text-muted">
               {t('access.how')} <span className="font-medium break-all text-fg">{user?.email}</span>
             </p>
-            {OFFER.contactUrl && <p className="mt-1 text-[13px] break-all text-muted">{OFFER.contactUrl.replace(/^(https:\/\/|mailto:)/, '')}</p>}
+            {CONTACT_URL && <p className="mt-1 text-[13px] break-all text-muted">{CONTACT_URL.replace(/^(https:\/\/|mailto:)/, '')}</p>}
           </>
         )}
 
         <div className="mt-6 flex flex-wrap gap-2">
-          {!failed && OFFER.contactUrl && (
-            <a href={OFFER.contactUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-md bg-accent px-4 text-[14px] font-medium text-accent-fg hover:opacity-90">
+          {!failed && CONTACT_URL && (
+            <a href={CONTACT_URL} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-md bg-accent px-4 text-[14px] font-medium text-accent-fg hover:opacity-90">
               {t('access.contact')}
             </a>
           )}

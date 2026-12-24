@@ -4,7 +4,7 @@ import clsx from 'clsx'
 import { CalendarDays, FlaskConical, LayoutDashboard, List, LogOut, Moon, RotateCcw, Sun } from 'lucide-react'
 import { useAccess, useAuth, useJournal, usePrefs } from '../state'
 import { fmtDate } from '../lib/format'
-import { OFFER } from '../lib/offer'
+import { CONTACT_URL } from '../lib/offer'
 import { Logo } from './Logo'
 import { Menu, MenuItem, Tag } from './ui'
 import { Dropdown, MultiSelect } from './Dropdown'
@@ -150,8 +150,8 @@ export default function Shell() {
               {until && <>{t('access.ended', { d: fmtDate(until.slice(0, 10), lang, true) })} </>}
               <span className="text-muted">{t('access.readOnly')}</span>
             </span>
-            {OFFER.contactUrl && (
-              <a href={OFFER.contactUrl} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-4">
+            {CONTACT_URL && (
+              <a href={CONTACT_URL} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-4">
                 {t('access.renew')}
               </a>
             )}
