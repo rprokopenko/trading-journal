@@ -12,7 +12,7 @@ const iconBtn = 'grid size-6 place-items-center rounded text-faint hover:bg-surf
 /** Picks the strategy the whole app is scoped to, and creates, renames or deletes strategies. */
 export function StrategySwitcher() {
   const { t } = usePrefs()
-  const { strategies, strategyId, setStrategyId, strategyCounts, addStrategy, renameStrategy, removeStrategy } = useJournal()
+  const { space, strategies, strategyId, setStrategyId, strategyCounts, addStrategy, renameStrategy, removeStrategy } = useJournal()
   const confirm = useConfirm()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
@@ -103,7 +103,7 @@ export function StrategySwitcher() {
         aria-expanded={open}
         className="flex h-8 max-w-[220px] min-w-0 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-fg hover:bg-raised max-sm:max-w-[150px]"
       >
-        <span className="truncate">{current ? current.name : t('strat.all')}</span>
+        <span className="truncate">{current ? current.name : strategies.length || space === 'live' ? t('strat.all') : t('strat.none')}</span>
         <ChevronsUpDown size={13} className="shrink-0 text-faint" />
       </button>
 
@@ -135,7 +135,7 @@ export function StrategySwitcher() {
                     <button type="button" onClick={() => startEdit(s.id, s.name)} className={iconBtn} aria-label={t('strat.rename')} title={t('strat.rename')}>
                       <Pencil size={12} />
                     </button>
-                    {strategies.length > 1 && (
+                    {(strategies.length > 1 || space === 'backtest') && (
                       <button type="button" onClick={() => remove(s.id, s.name)} className={clsx(iconBtn, 'hover:text-neg')} aria-label={t('strat.remove')} title={t('strat.remove')}>
                         <Trash2 size={12} />
                       </button>

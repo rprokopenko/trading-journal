@@ -47,18 +47,20 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
 export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade | null; onClose(): void }) {
   const { t } = usePrefs()
-  const { repo, trades, save, remove, retag, strategies, strategyId } = useJournal()
+  const { repo, space, trades, save, remove, retag, strategies, strategyId } = useJournal()
   const confirm = useConfirm()
   const initial = useMemo<TradeInput>(() => {
     if (!trade) {
       const last = trades[trades.length - 1]
       // New trades go into the open strategy (the first one in the "all" view).
       const strategy_id = strategyId !== ALL ? strategyId : (strategies[0]?.id ?? '')
-      return emptyTrade({ symbol: last?.symbol ?? '', strategy_id })
+      // A backtest moves through the past, so carry on from the last trade's date instead of today.
+      const from = space === 'backtest' && last?.opened_at ? { opened_at: last.opened_at } : {}
+      return emptyTrade({ symbol: last?.symbol ?? '', strategy_id, ...from })
     }
     const { id: _id, created_at: _c, n: _n, ...rest } = trade
     return rest
-  }, [trade, trades, strategyId, strategies])
+  }, [trade, trades, strategyId, strategies, space])
 
   const [form, setForm] = useState<TradeInput>(initial)
   const [rrText, setRrText] = useState(initial.rr?.toString() ?? '')

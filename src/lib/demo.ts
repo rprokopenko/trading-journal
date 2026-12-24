@@ -122,14 +122,72 @@ function buildIntradayTrades(strategy_id: string): Trade[] {
   return trades
 }
 
+/** Six years of the swing strategy, with an edge that differs from year to year. */
+const YEAR_EDGE: Record<number, number> = { 2020: 0.3, 2021: 0.44, 2022: 0.33, 2023: 0.24, 2024: 0.4, 2025: 0.35 }
+
+function buildBacktestTrades(strategy_id: string): Trade[] {
+  const r = rng(20200106)
+  const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)]
+  const trades: Trade[] = []
+  const day = new Date('2020-01-01T00:00:00Z')
+  while (true) {
+    day.setUTCDate(day.getUTCDate() + 3 + Math.floor(r() * 10))
+    if (day >= new Date('2025-12-22T00:00:00Z')) break
+    const wd = day.getUTCDay()
+    if (wd === 0 || wd === 6) continue
+    const setup = pick(SETUPS)
+    const potential = Math.round((1.8 + r() * 3.2) * 10) / 10
+    const edge = YEAR_EDGE[day.getUTCFullYear()] + (setup.edge - 0.38) * 0.6
+    const result: Result = r() < 0.06 ? 'breakeven' : r() < edge ? 'take' : 'loss'
+    const closed = new Date(day)
+    closed.setUTCDate(closed.getUTCDate() + Math.floor(r() * 5))
+    trades.push({
+      id: crypto.randomUUID(),
+      strategy_id,
+      symbol: pick(SYMBOLS),
+      opened_at: iso(day),
+      closed_at: iso(closed),
+      direction: r() < 0.5 ? 'long' : 'short',
+      result,
+      potential_rr: potential,
+      rr: result === 'take' ? potential : result === 'loss' ? -1 : 0,
+      move_types: [setup.move],
+      setups: r() < 0.4 ? [setup.name, pick(CONFLUENCE)] : [setup.name],
+      notes: '',
+      screenshots: [],
+      created_at: closed.toISOString(),
+    })
+  }
+  return trades
+}
+
+/** Sample backtests: one strategy, and the same entries with the stop moved to breakeven at 1R. */
+export function buildDemoBacktests(): { strategies: Strategy[]; trades: Trade[] } {
+  const strategies: Strategy[] = [
+    { id: crypto.randomUUID(), name: 'Swing 4H', kind: 'backtest', created_at: '2026-06-01T00:00:02.000Z' },
+    { id: crypto.randomUUID(), name: 'Swing 4H, BE at 1R', kind: 'backtest', created_at: '2026-06-01T00:00:03.000Z' },
+  ]
+  const base = buildBacktestTrades(strategies[0].id)
+  const r = rng(77)
+  const moved = base.map((t): Trade => {
+    const toBe = r() < (t.result === 'loss' ? 0.26 : t.result === 'take' ? 0.18 : 0)
+    return { ...t, id: crypto.randomUUID(), strategy_id: strategies[1].id, ...(toBe ? { result: 'breakeven' as const, rr: 0 } : {}) }
+  })
+  return { strategies, trades: [...base, ...moved] }
+}
+
 export function buildDemo(): { strategies: Strategy[]; trades: Trade[] } {
   const created_at = '2026-06-01T00:00:00.000Z'
   const strategies: Strategy[] = [
-    { id: crypto.randomUUID(), name: 'Swing 4H', created_at },
-    { id: crypto.randomUUID(), name: 'Intraday 3m', created_at: '2026-06-01T00:00:01.000Z' },
+    { id: crypto.randomUUID(), name: 'Swing 4H', kind: 'live', created_at },
+    { id: crypto.randomUUID(), name: 'Intraday 3m', kind: 'live', created_at: '2026-06-01T00:00:01.000Z' },
   ]
   const trades = [...buildSwingTrades(strategies[0].id), ...buildIntradayTrades(strategies[1].id)]
-  return { strategies, trades: shiftTrades(trades, demoShiftDays()) }
+  const backtests = buildDemoBacktests()
+  return {
+    strategies: [...strategies, ...backtests.strategies],
+    trades: [...shiftTrades(trades, demoShiftDays()), ...backtests.trades],
+  }
 }
 
 /* Dates: the data is generated on fixed dates, then moved forward in whole weeks

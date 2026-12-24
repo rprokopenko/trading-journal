@@ -150,6 +150,7 @@ const MISTAKE_ROWS = 8
 /** Closed trades tagged as mistakes: what they cost and what the result would be without them. */
 function MistakesPanel({ trades, s, onOpen }: { trades: NumberedTrade[]; s: Summary; onOpen(t: NumberedTrade): void }) {
   const { t, lang } = usePrefs()
+  const { base } = useJournal()
   const r = Math.round(trades.reduce((a, x) => a + (x.rr ?? 0), 0) * 100) / 100
   const losses = trades.filter((x) => (x.rr ?? 0) < 0).length
   return (
@@ -192,7 +193,7 @@ function MistakesPanel({ trades, s, onOpen }: { trades: NumberedTrade[]; s: Summ
       <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-neg/15 px-4 py-2.5 text-[12px] text-muted sm:px-5">
         <span>{t('mistakes.would', { now: fmtR(s.netR), then: fmtR(Math.round((s.netR - r) * 100) / 100) })}</span>
         {trades.length > MISTAKE_ROWS && (
-          <Link to="/app/journal" className="text-faint hover:text-fg">
+          <Link to={`${base}/journal`} className="text-faint hover:text-fg">
             {t('missed.more', { n: trades.length - MISTAKE_ROWS })}
           </Link>
         )}
@@ -206,7 +207,7 @@ type View = 'chart' | 'table'
 
 export default function Overview() {
   const { t, lang } = usePrefs()
-  const { filtered, loading } = useJournal()
+  const { filtered, loading, base } = useJournal()
   const [dim, setDim] = useState<Dim>('setups')
   const [picked, setPicked] = useState<Record<Dim, string[]>>({ setups: [], move: [], direction: [], symbol: [] })
   const [editing, setEditing] = useState<NumberedTrade | null>(null)
@@ -242,7 +243,7 @@ export default function Overview() {
   if (!filtered.length)
     return (
       <div className="rounded-xl border border-line bg-surface">
-        <EmptyState action={<Link to="/app/journal" className="text-[13px] underline underline-offset-4">{t('journal.new')} →</Link>} />
+        <EmptyState action={<Link to={`${base}/journal`} className="text-[13px] underline underline-offset-4">{t('journal.new')} →</Link>} />
       </div>
     )
 

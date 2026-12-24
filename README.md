@@ -16,6 +16,7 @@ A trading journal I built for my own trading. Every trade is logged in R (multip
 - Filter every page by period, symbol, direction and tags (e.g. untick "Mistake" to see results without mistakes).
 - Overview: equity curve with drawdown, results by month, win rate (breakevens excluded), and a breakdown by setup, move type, direction and symbol.
 - P&L calendar by day and week.
+- Backtesting in its own section with its own strategies and trades: the same journal and statistics, plus a side-by-side comparison by year, month, weekday, symbol, setup, move type, direction or strategy.
 - Missed trades are tracked separately to show how much R was left on the table; trades tagged as mistakes get their own panel with what they cost, and both are marked in the calendar.
 - Import from a Notion export or CSV, and export to CSV.
 - Full backup to a single .zip with trades, strategies and screenshots; restoring it skips trades that are already there.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { usePrefs } from '../state'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -120,13 +120,17 @@ export function DatePicker({
           )}
         >
           <div className="mb-2 flex items-center justify-between">
-            <button type="button" onClick={() => shiftMonth(-1)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Previous month">
+            <div className="flex"><button type="button" onClick={() => shiftMonth(-12)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Previous year" title={t('date.prevYear')}>
+                  <ChevronsLeft size={15} />
+                </button><button type="button" onClick={() => shiftMonth(-1)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Previous month">
               <ChevronLeft size={15} />
-            </button>
+            </button></div>
             <div className="text-[13px] font-medium capitalize">{title}</div>
-            <button type="button" onClick={() => shiftMonth(1)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Next month">
+            <div className="flex"><button type="button" onClick={() => shiftMonth(1)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Next month">
               <ChevronRight size={15} />
-            </button>
+            </button><button type="button" onClick={() => shiftMonth(12)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Next year" title={t('date.nextYear')}>
+                  <ChevronsRight size={15} />
+                </button></div>
           </div>
 
           <div className="grid grid-cols-7 text-center text-[11px] text-faint capitalize">

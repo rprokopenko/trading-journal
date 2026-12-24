@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { supabase, cloudEnabled } from './lib/supabase'
 import { cloudRepo, demoRepo, resetDemo, type Repo } from './lib/repo'
 import { translate, type Key, type Lang } from './lib/i18n'
-import type { NumberedTrade, Strategy, Trade, TradeInput } from './lib/types'
+import type { NumberedTrade, Space, Strategy, Trade, TradeInput } from './lib/types'
 import { numberTrades } from './lib/stats'
 import { rangeBounds, type Range } from './lib/period'
 import type { ImportItem } from './lib/notion'
@@ -149,14 +150,19 @@ function numberPerStrategy(xs: Trade[]): NumberedTrade[] {
 }
 
 export const ALL = 'all'
+const NO_FILTERS: Filters = { range: 'all', from: null, to: null, symbol: '', direction: '', hiddenTags: [] }
 
 interface Journal {
   repo: Repo
+  /** Live journal or backtests, set by the page that is open. Everything below belongs to it. */
+  space: Space
+  /** Route prefix of the open space. */
+  base: string
   strategies: Strategy[]
   /** A strategy id, or ALL. Everything below (trades, filtered, stats) is scoped to it. */
   strategyId: string
   setStrategyId(id: string): void
-  /** Trade count per strategy id, across all of them. */
+  /** Trade count per strategy id. */
   strategyCounts: Record<string, number>
   addStrategy(name: string): Promise<Strategy>
   renameStrategy(id: string, name: string): Promise<void>
@@ -196,22 +202,28 @@ export function JournalProvider({ children }: { children: ReactNode }) {
   const userId = user?.id
   const repo = useMemo(() => (mode === 'cloud' && userId ? cloudRepo(userId) : demoRepo()), [mode, userId])
   const [raw, setRaw] = useState<Trade[]>([])
-  const [strategies, setStrategies] = useState<Strategy[]>([])
-  const strategyKey = `strategy:${user?.id ?? 'demo'}`
-  const [picked, setPicked] = useState<string>(() => localStorage.getItem(strategyKey) ?? ALL)
+  const [allStrategies, setStrategies] = useState<Strategy[]>([])
+  const space: Space = useLocation().pathname.startsWith('/app/backtest') ? 'backtest' : 'live'
+  const strategies = useMemo(() => allStrategies.filter((s) => s.kind === space), [allStrategies, space])
+  // The open strategy and the filters are remembered separately for each space.
+  const strategyKey = `strategy:${space === 'backtest' ? 'backtest:' : ''}${userId ?? 'demo'}`
+  const [pickedNow, setPickedNow] = useState<Record<string, string>>({})
+  const picked = pickedNow[strategyKey] ?? localStorage.getItem(strategyKey)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [filters, setFilters] = useState<Filters>({ range: 'all', from: null, to: null, symbol: '', direction: '', hiddenTags: [] })
+  const [spaceFilters, setSpaceFilters] = useState<Record<Space, Filters>>({ live: NO_FILTERS, backtest: NO_FILTERS })
+  const filters = spaceFilters[space]
+  const setFilters = useCallback((f: Filters) => setSpaceFilters((all) => ({ ...all, [space]: f })), [space])
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
       let list = await repo.listStrategies()
-      // Every account works inside at least one strategy.
-      if (!list.length) {
+      // The live journal always has at least one strategy.
+      if (!list.some((s) => s.kind === 'live')) {
         try {
-          await repo.createStrategy('Main')
+          await repo.createStrategy('Main', 'live')
         } catch {
           /* created by a parallel load; read it back below */
         }
@@ -230,26 +242,41 @@ export function JournalProvider({ children }: { children: ReactNode }) {
     load()
   }, [load])
 
-  useEffect(() => setPicked(localStorage.getItem(strategyKey) ?? ALL), [strategyKey])
   // A remembered strategy that no longer exists falls back to all of them; with a single strategy, "all" is that one.
+  // Backtests open on the first strategy: variants of one idea shouldn't be added up unless asked to.
   const strategyId =
-    picked !== ALL && strategies.some((s) => s.id === picked) ? picked : strategies.length === 1 ? strategies[0].id : ALL
+    picked && strategies.some((s) => s.id === picked)
+      ? picked
+      : strategies.length === 1 || (space === 'backtest' && picked === null && strategies.length)
+        ? strategies[0].id
+        : ALL
   const setStrategyId = useCallback(
     (id: string) => {
-      setPicked(id)
+      setPickedNow((p) => ({ ...p, [strategyKey]: id }))
       localStorage.setItem(strategyKey, id)
     },
     [strategyKey],
   )
   /** Where new and imported trades go: the open strategy, or the first one in the "all" view. */
   const targetStrategy = strategyId !== ALL ? strategyId : (strategies[0]?.id ?? '')
+  /** The same, creating a first strategy when the space has none yet (backtesting starts out empty). */
+  const ensureTarget = useCallback(async () => {
+    if (targetStrategy) return targetStrategy
+    const s = await repo.createStrategy('Backtest', space)
+    setStrategies((xs) => [...xs, s])
+    return s.id
+  }, [repo, space, targetStrategy])
+  const scoped = useMemo(() => {
+    const ids = new Set(strategies.map((s) => s.id))
+    return raw.filter((t) => ids.has(t.strategy_id))
+  }, [raw, strategies])
   const strategyCounts = useMemo(() => {
     const c: Record<string, number> = {}
-    for (const t of raw) c[t.strategy_id] = (c[t.strategy_id] ?? 0) + 1
+    for (const t of scoped) c[t.strategy_id] = (c[t.strategy_id] ?? 0) + 1
     return c
-  }, [raw])
+  }, [scoped])
 
-  const numbered = useMemo(() => numberPerStrategy(raw), [raw])
+  const numbered = useMemo(() => numberPerStrategy(scoped), [scoped])
   const trades = useMemo(() => (strategyId === ALL ? numbered : numbered.filter((t) => t.strategy_id === strategyId)), [numbered, strategyId])
   const filtered = useMemo(
     () =>
@@ -266,12 +293,14 @@ export function JournalProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Journal>(
     () => ({
       repo,
+      space,
+      base: space === 'backtest' ? '/app/backtest' : '/app',
       strategies,
       strategyId,
       setStrategyId,
       strategyCounts,
       async addStrategy(name) {
-        const s = await repo.createStrategy(name)
+        const s = await repo.createStrategy(name, space)
         setStrategies((xs) => [...xs, s])
         setStrategyId(s.id)
         return s
@@ -295,7 +324,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       filters,
       setFilters,
       async save(input, id) {
-        if (!input.strategy_id) input = { ...input, strategy_id: targetStrategy }
+        if (!input.strategy_id) input = { ...input, strategy_id: await ensureTarget() }
         const saved = id ? await repo.update(id, input) : await repo.create(input)
         setRaw((xs) => (id ? xs.map((x) => (x.id === id ? saved : x)) : [...xs, saved]))
         return saved
@@ -306,18 +335,20 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         setRaw((xs) => xs.filter((x) => x.id !== trade.id))
       },
       async importMany(inputs) {
-        const created = await repo.createMany(inputs.map((input) => ({ ...input, strategy_id: targetStrategy })))
+        const strategy_id = await ensureTarget()
+        const created = await repo.createMany(inputs.map((input) => ({ ...input, strategy_id })))
         setRaw((xs) => [...xs, ...created])
         return created.length
       },
       async importItems(items, onProgress) {
+        const strategy_id = await ensureTarget()
         const created: Trade[] = []
         try {
           // 20 trades at a time: their screenshots upload in parallel, then one insert saves them.
           for (const part of chunks(items, 20)) {
             const inputs = await pool(part, 4, async ({ input, images }) => {
               const uploaded = await pool(images, 3, (img) => repo.uploadScreenshot(img))
-              return { ...input, strategy_id: targetStrategy, screenshots: [...input.screenshots, ...uploaded] }
+              return { ...input, strategy_id, screenshots: [...input.screenshots, ...uploaded] }
             })
             created.push(...(await repo.createMany(inputs)))
             onProgress?.(created.length, items.length)
@@ -348,10 +379,10 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         setRaw((xs) => xs.map((x) => byId.get(x.id) ?? x))
         return changed.length
       },
-      exportBackup: (onProgress) => buildBackup(repo, strategies, raw, onProgress),
-      planRestore: (file) => readBackup(file, { strategies, trades: raw }),
+      exportBackup: (onProgress) => buildBackup(repo, allStrategies, raw, onProgress),
+      planRestore: (file) => readBackup(file, { strategies: allStrategies, trades: raw }),
       async restore(plan, onProgress) {
-        const { trades: created, strategies: added } = await applyBackup(repo, plan, strategies, onProgress)
+        const { trades: created, strategies: added } = await applyBackup(repo, plan, allStrategies, onProgress)
         setStrategies((xs) => [...xs, ...added])
         setRaw((xs) => [...xs, ...created])
         return created.length
@@ -361,7 +392,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         await load()
       },
     }),
-    [repo, raw, trades, filtered, loading, error, filters, load, strategies, strategyId, setStrategyId, strategyCounts, targetStrategy],
+    [repo, raw, trades, filtered, loading, error, filters, setFilters, load, space, allStrategies, strategies, strategyId, setStrategyId, strategyCounts, ensureTarget],
   )
 
   return <JournalCtx.Provider value={value}>{children}</JournalCtx.Provider>

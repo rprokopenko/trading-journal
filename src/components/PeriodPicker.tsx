@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { usePrefs } from '../state'
 import { isoDate, PRESETS, type Range } from '../lib/period'
 
@@ -12,11 +12,14 @@ export function PeriodPicker({
   range,
   from,
   to,
+  latest,
   onChange,
 }: {
   range: Range
   from: string | null
   to: string | null
+  /** Day the calendar opens at when no range is set; today by default. */
+  latest?: string | null
   onChange(range: Range, from: string | null, to: string | null): void
 }) {
   const { t, lang } = usePrefs()
@@ -49,7 +52,7 @@ export function PeriodPicker({
   const toggle = () => {
     setAnchor(null)
     setHover(null)
-    setMonth((range === 'custom' && to ? to : today).slice(0, 7))
+    setMonth((range === 'custom' && to ? to : (latest ?? today)).slice(0, 7))
     setOpen((o) => !o)
   }
 
@@ -123,15 +126,19 @@ export function PeriodPicker({
 
           <div className="w-[272px] p-3">
             <div className="mb-2 flex items-center justify-between">
-              <button type="button" onClick={() => shift(-1)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Previous month">
+              <div className="flex"><button type="button" onClick={() => shift(-12)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Previous year" title={t('date.prevYear')}>
+                  <ChevronsLeft size={15} />
+                </button><button type="button" onClick={() => shift(-1)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Previous month">
                 <ChevronLeft size={15} />
-              </button>
+              </button></div>
               <div className="text-[13px] font-medium capitalize">
                 {noYearSuffix(parse(`${month}-01`).toLocaleDateString(locale, { month: 'long', year: 'numeric' }))}
               </div>
-              <button type="button" onClick={() => shift(1)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Next month">
+              <div className="flex"><button type="button" onClick={() => shift(1)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Next month">
                 <ChevronRight size={15} />
-              </button>
+              </button><button type="button" onClick={() => shift(12)} className="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="Next year" title={t('date.nextYear')}>
+                  <ChevronsRight size={15} />
+                </button></div>
             </div>
             <div className="grid grid-cols-7 text-center text-[11px] text-faint capitalize">
               {weekdays.map((w) => (

@@ -55,9 +55,12 @@ export async function buildBackup(
   return new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' })
 }
 
+/** Strategies match by kind and name; backups made before backtesting hold live ones only. */
+const strategyKey = (s: Pick<Strategy, 'name'> & { kind?: Strategy['kind'] }) => `${s.kind ?? 'live'}:${s.name.toLowerCase()}`
+
 /** Same trade, judged by what the trader sees; used to skip duplicates on restore. */
-const signature = (strategyName: string, t: Pick<Trade, 'symbol' | 'opened_at' | 'closed_at' | 'result' | 'rr' | 'notes'>) =>
-  [strategyName.toLowerCase(), t.symbol, t.opened_at, t.closed_at, t.result, t.rr, t.notes.trim()].join('|')
+const signature = (strategy: string, t: Pick<Trade, 'symbol' | 'opened_at' | 'closed_at' | 'result' | 'rr' | 'notes'>) =>
+  [strategy, t.symbol, t.opened_at, t.closed_at, t.result, t.rr, t.notes.trim()].join('|')
 
 export interface RestorePlan {
   /** Strategies from the backup that don't exist yet (matched by name). */
@@ -76,20 +79,20 @@ export async function readBackup(file: Blob, existing: { strategies: Strategy[];
   if (data.app !== 'ledger' || !Array.isArray(data.trades) || !Array.isArray(data.strategies)) throw new Error('Not a Ledger backup.')
   if (data.version > VERSION) throw new Error('This backup was made by a newer version of Ledger.')
 
-  const nameOfExisting = new Map(existing.strategies.map((s) => [s.id, s.name]))
-  const have = new Set(existing.trades.map((t) => signature(nameOfExisting.get(t.strategy_id) ?? '', t)))
-  const nameInBackup = new Map(data.strategies.map((s) => [s.id, s.name]))
-  const known = new Set(existing.strategies.map((s) => s.name.toLowerCase()))
+  const keyOfExisting = new Map(existing.strategies.map((s) => [s.id, strategyKey(s)]))
+  const have = new Set(existing.trades.map((t) => signature(keyOfExisting.get(t.strategy_id) ?? '', t)))
+  const keyInBackup = new Map(data.strategies.map((s) => [s.id, strategyKey(s)]))
+  const known = new Set(existing.strategies.map(strategyKey))
 
   const trades: Trade[] = []
   let skipped = 0
   for (const raw of data.trades) {
     const t = migrateTrade(raw)
-    if (have.has(signature(nameInBackup.get(t.strategy_id) ?? '', t))) skipped++
+    if (have.has(signature(keyInBackup.get(t.strategy_id) ?? '', t))) skipped++
     else trades.push(t)
   }
   const used = new Set(trades.map((t) => t.strategy_id))
-  const newStrategies = data.strategies.filter((s) => used.has(s.id) && !known.has(s.name.toLowerCase())).map((s) => s.name)
+  const newStrategies = data.strategies.filter((s) => used.has(s.id) && !known.has(strategyKey(s))).map((s) => s.name)
   return { newStrategies, trades, skipped, strategies: data.strategies, files }
 }
 
@@ -100,15 +103,15 @@ export async function applyBackup(
   existing: Strategy[],
   onProgress?: (done: number, total: number) => void,
 ): Promise<{ trades: Trade[]; strategies: Strategy[] }> {
-  const byName = new Map(existing.map((s) => [s.name.toLowerCase(), s]))
+  const byName = new Map(existing.map((s) => [strategyKey(s), s]))
   const created: Strategy[] = []
   const idMap = new Map<string, string>()
   for (const s of plan.strategies) {
     if (!plan.trades.some((t) => t.strategy_id === s.id)) continue
-    let target = byName.get(s.name.toLowerCase())
+    let target = byName.get(strategyKey(s))
     if (!target) {
-      target = await repo.createStrategy(s.name)
-      byName.set(s.name.toLowerCase(), target)
+      target = await repo.createStrategy(s.name, s.kind ?? 'live')
+      byName.set(strategyKey(s), target)
       created.push(target)
     }
     idMap.set(s.id, target.id)

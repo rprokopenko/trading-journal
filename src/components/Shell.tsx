@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
-import { CalendarDays, LayoutDashboard, List, LogOut, Moon, RotateCcw, Sun } from 'lucide-react'
+import { CalendarDays, FlaskConical, LayoutDashboard, List, LogOut, Moon, RotateCcw, Sun } from 'lucide-react'
 import { useAuth, useJournal, usePrefs } from '../state'
 import { Logo } from './Logo'
 import { Menu, MenuItem, Tag } from './ui'
@@ -14,7 +14,7 @@ import { distinctValues } from '../lib/stats'
 export default function Shell() {
   const { t, theme, toggleTheme, lang, setLang } = usePrefs()
   const { mode, user, signOut } = useAuth()
-  const { trades, filters, setFilters, resetDemoData } = useJournal()
+  const { trades, filters, setFilters, resetDemoData, space } = useJournal()
   const symbols = distinctValues(trades, (x) => [x.symbol])
   // Setups and move types share one list, most used first. Every tag starts ticked; unticking one hides
   // the trades that carry it. Hidden tags stay listed even when no trade in view has them.
@@ -26,6 +26,7 @@ export default function Shell() {
   // The calendar pages by month itself, so a date range there would only hide trades.
   const { pathname } = useLocation()
   const showRange = !pathname.startsWith('/app/calendar')
+  const latest = space === 'backtest' ? (trades[trades.length - 1]?.opened_at ?? null) : null
 
   // One highlight that glides to the active tab instead of jumping.
   const navRef = useRef<HTMLElement>(null)
@@ -46,6 +47,12 @@ export default function Shell() {
     { to: '/app', label: t('nav.overview'), end: true, icon: LayoutDashboard },
     { to: '/app/journal', label: t('nav.journal'), icon: List },
     { to: '/app/calendar', label: t('nav.calendar'), icon: CalendarDays },
+    { to: '/app/backtest', label: t('nav.backtest'), icon: FlaskConical },
+  ]
+  const backtestLinks = [
+    { to: '/app/backtest', label: t('nav.compare'), end: true },
+    { to: '/app/backtest/overview', label: t('nav.overview') },
+    { to: '/app/backtest/journal', label: t('nav.journal') },
   ]
 
   return (
@@ -133,12 +140,29 @@ export default function Shell() {
       </header>
 
       <div className="mx-auto max-w-[1320px] px-3 sm:px-5">
+        {space === 'backtest' && (
+          <nav aria-label={t('nav.backtest')} className="flex gap-5 border-b border-line px-1 pt-1">
+            {backtestLinks.map((l) => (
+              <NavLink
+                key={l.to}
+                to={l.to}
+                end={l.end}
+                className={({ isActive }) =>
+                  clsx('-mb-px border-b-2 py-2.5 text-[13px] font-medium whitespace-nowrap transition-colors', isActive ? 'border-fg text-fg' : 'border-transparent text-muted hover:text-fg')
+                }
+              >
+                {l.label}
+              </NavLink>
+            ))}
+          </nav>
+        )}
         <div className="flex flex-wrap items-center gap-2 py-3 sm:py-4">
           {showRange && (
             <PeriodPicker
               range={filters.range}
               from={filters.from}
               to={filters.to}
+              latest={latest}
               onChange={(range, from, to) => setFilters({ ...filters, range, from, to })}
             />
           )}

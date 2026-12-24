@@ -35,7 +35,12 @@ create table if not exists public.strategies (
   created_at  timestamptz not null default now(),
   unique (id, user_id)
 );
-create unique index if not exists strategies_user_name_idx on public.strategies (user_id, lower(name));
+-- Backtests are strategies of their own kind; a live and a backtest strategy may share a name.
+alter table public.strategies add column if not exists kind text not null default 'live';
+alter table public.strategies drop constraint if exists strategies_kind_ok;
+alter table public.strategies add constraint strategies_kind_ok check (kind in ('live', 'backtest'));
+drop index if exists public.strategies_user_name_idx;
+create unique index if not exists strategies_user_kind_name_idx on public.strategies (user_id, kind, lower(name));
 
 alter table public.trades add column if not exists strategy_id uuid;
 

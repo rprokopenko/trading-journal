@@ -6,7 +6,8 @@ export function fmtR(r: number | null | undefined, opts: { sign?: boolean; unit?
   if (r === null || r === undefined || Number.isNaN(r)) return '—'
   const { sign = true, unit = true } = opts
   const abs = Math.abs(r)
-  const body = abs.toFixed(abs >= 100 ? 0 : 2).replace(/\.?0+$/, '') || '0'
+  // Only decimals lose their trailing zeros: 1.50 → 1.5, but 100 stays 100.
+  const body = abs >= 100 ? abs.toFixed(0) : abs.toFixed(2).replace(/\.?0+$/, '')
   const prefix = r < 0 ? MINUS : r > 0 && sign ? '+' : ''
   return `${prefix}${body}${unit ? 'R' : ''}`
 }

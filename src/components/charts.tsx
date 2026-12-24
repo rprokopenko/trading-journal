@@ -133,3 +133,52 @@ export function MonthlyChart({ data }: { data: MonthBucket[] }) {
     </div>
   )
 }
+
+export interface ComparePoint extends EquityPoint {
+  x: number // trade index, or a timestamp on a date axis
+}
+
+/** Small equity curve for side-by-side cards. The caller sets both axes, so cards can share them. */
+export function CompareChart({ data, xDomain, xTicks, fmtX, yTicks }: { data: ComparePoint[]; xDomain: [number, number]; xTicks?: number[]; fmtX(x: number): string; yTicks: number[] }) {
+  const { t, lang } = usePrefs()
+  return (
+    <div className="h-52">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: -4 }}>
+          <CartesianGrid vertical={false} stroke="var(--line)" />
+          <XAxis dataKey="x" type="number" {...axis} domain={xDomain} ticks={xTicks} tickCount={7} allowDecimals={false} tickFormatter={fmtX} minTickGap={16} tickMargin={6} />
+          <YAxis {...axis} domain={[yTicks[0], yTicks[yTicks.length - 1]]} ticks={yTicks} interval={0} tickFormatter={(v) => fmtR(v)} width={52} />
+          <ReferenceLine y={0} stroke="var(--line-strong)" />
+          <Tooltip
+            cursor={{ stroke: 'var(--line-strong)', strokeWidth: 1 }}
+            content={({ active, payload }) => {
+              const p = payload?.[0]?.payload as ComparePoint | undefined
+              if (!active || !p || p.i === 0) return null
+              return (
+                <TipBox>
+                  <div className="mb-1 font-sans text-fg">
+                    {t('chart.trade')} #{p.n} <span className="text-muted">· {fmtDate(p.date, lang, true)}</span>
+                  </div>
+                  <TipRow k="R" v={fmtR(p.r)} className={p.r > 0 ? 'text-pos' : p.r < 0 ? 'text-neg' : ''} />
+                  <TipRow k={t('cmp.result')} v={fmtR(p.equity)} />
+                  <TipRow k={t('chart.drawdown')} v={fmtR(p.drawdown)} />
+                </TipBox>
+              )
+            }}
+          />
+          <Area
+            type="linear"
+            dataKey="equity"
+            stroke="var(--chart-line)"
+            strokeWidth={2}
+            fill="var(--chart-fill)"
+            activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2, fill: 'var(--chart-line)' }}
+            isAnimationActive={!prefersReducedMotion()}
+            animationDuration={600}
+            animationEasing="ease-out"
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}

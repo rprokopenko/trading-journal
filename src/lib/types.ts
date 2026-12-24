@@ -3,9 +3,13 @@ export type Result = 'take' | 'loss' | 'breakeven' | 'missed'
 
 export const RESULTS: Result[] = ['take', 'loss', 'breakeven', 'missed']
 
+/** Live trading and backtests share every feature, but never each other's trades. */
+export type Space = 'live' | 'backtest'
+
 export interface Strategy {
   id: string
   name: string
+  kind: Space
   created_at: string
 }
 

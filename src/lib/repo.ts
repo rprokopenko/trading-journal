@@ -1,7 +1,7 @@
-import { createStore, get, set, del, keys } from 'idb-keyval'
+import { createStore, get, set, setMany, del, keys } from 'idb-keyval'
 import { supabase } from './supabase'
-import { clampInput, migrateTrade, type Strategy, type Trade, type TradeInput } from './types'
-import { buildDemo, demoShiftDays, shiftTrades } from './demo'
+import { clampInput, migrateTrade, type Space, type Strategy, type Trade, type TradeInput } from './types'
+import { buildDemo, buildDemoBacktests, demoShiftDays, shiftTrades } from './demo'
 import { compressImage } from './image'
 import { chunks } from './batch'
 
@@ -21,14 +21,14 @@ export interface Repo {
   readScreenshot(path: string): Promise<Blob>
   removeScreenshots(paths: string[]): Promise<void>
   listStrategies(): Promise<Strategy[]>
-  createStrategy(name: string): Promise<Strategy>
+  createStrategy(name: string, kind: Space): Promise<Strategy>
   renameStrategy(id: string, name: string): Promise<Strategy>
   /** Deletes the strategy and every trade in it. */
   removeStrategy(id: string): Promise<void>
 }
 
 const uid = () => crypto.randomUUID()
-const STRATEGY_COLUMNS = 'id,name,created_at'
+const STRATEGY_COLUMNS = 'id,name,kind,created_at'
 const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ').slice(0, 60)
 const extOf = (file: Blob) => (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')
 
@@ -122,8 +122,8 @@ export function cloudRepo(userId: string): Repo {
       if (error) throw error
       return data ?? []
     },
-    async createStrategy(name) {
-      const { data, error } = await db.from('strategies').insert({ name: cleanName(name) }).select(STRATEGY_COLUMNS).single()
+    async createStrategy(name, kind) {
+      const { data, error } = await db.from('strategies').insert({ name: cleanName(name), kind }).select(STRATEGY_COLUMNS).single()
       if (error) throw error
       return data
     },
@@ -147,6 +147,7 @@ const store = createStore('ledger-demo', 'kv')
 const TRADES_KEY = 'trades'
 const STRATEGIES_KEY = 'strategies'
 const SHIFT_KEY = 'shiftDays' // how far the stored demo dates were already moved
+const BACKTEST_KEY = 'backtestSeeded' // sample backtests were added once; deleting them is final
 const blobUrls = new Map<string, string>()
 
 async function readStrategies(): Promise<Strategy[]> {
@@ -163,24 +164,34 @@ async function readAll(): Promise<Trade[]> {
     await set(TRADES_KEY, trades, store)
     await set(STRATEGIES_KEY, strategies, store)
     await set(SHIFT_KEY, demoShiftDays(), store)
+    await set(BACKTEST_KEY, true, store)
   }
   // A demo saved weeks ago moves forward with the calendar, keeping the visitor's edits.
   const want = demoShiftDays()
   const had = (await get<number>(SHIFT_KEY, store)) ?? 0
   if (want !== had) {
-    trades = shiftTrades(trades, want - had)
+    // Backtests sit in fixed years and stay there.
+    const fixed = new Set(strategies?.filter((s) => s.kind === 'backtest').map((s) => s.id))
+    trades = trades.map((t) => (fixed.has(t.strategy_id) ? t : shiftTrades([t], want - had)[0]))
     await set(TRADES_KEY, trades, store)
     await set(SHIFT_KEY, want, store)
   }
   // Demo data saved before strategies existed: put it all into one.
   if (!strategies?.length) {
-    strategies = [{ id: uid(), name: 'Main', created_at: new Date().toISOString() }]
+    strategies = [{ id: uid(), name: 'Main', kind: 'live', created_at: new Date().toISOString() }]
     await set(STRATEGIES_KEY, strategies, store)
   }
   const fallback = strategies[0].id
   if (trades.some((t) => !t.strategy_id)) {
     trades = trades.map((t) => (t.strategy_id ? t : { ...t, strategy_id: fallback }))
     await set(TRADES_KEY, trades, store)
+  }
+  // Demo data saved before backtesting existed: mark what is there as live and add the sample backtests.
+  if (!(await get<boolean>(BACKTEST_KEY, store))) {
+    const samples = buildDemoBacktests()
+    strategies = [...strategies.map((s) => ({ ...s, kind: s.kind ?? 'live' })), ...samples.strategies]
+    trades = [...trades, ...samples.trades]
+    await setMany([[TRADES_KEY, trades], [STRATEGIES_KEY, strategies], [BACKTEST_KEY, true]], store)
   }
   return trades.map(migrateTrade)
 }
@@ -259,9 +270,9 @@ export function demoRepo(): Repo {
       }
     },
     listStrategies: readStrategies,
-    async createStrategy(name) {
+    async createStrategy(name, kind) {
       const strategies = await readStrategies()
-      const s: Strategy = { id: uid(), name: cleanName(name), created_at: new Date().toISOString() }
+      const s: Strategy = { id: uid(), name: cleanName(name), kind, created_at: new Date().toISOString() }
       await set(STRATEGIES_KEY, [...strategies, s], store)
       return s
     },
