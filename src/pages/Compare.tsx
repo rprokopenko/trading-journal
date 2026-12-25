@@ -51,7 +51,7 @@ const COLUMNS: { key: string; label: Parameters<ReturnType<typeof usePrefs>['t']
   { key: 'closed', label: 'kpi.trades', get: (s) => s.closed, fmt: String },
   { key: 'netR', label: 'cmp.result', get: (s) => s.netR, fmt: fmtR, toned: true },
   { key: 'winRate', label: 'kpi.winRate', get: (s) => s.winRate, fmt: fmtPct },
-  { key: 'expectancy', label: 'cmp.avgTrade', get: (s) => s.expectancy, fmt: fmtR, toned: true },
+  { key: 'avgWin', label: 'kpi.avgWin', get: (s) => s.avgWin, fmt: fmtR, toned: true },
   { key: 'profitFactor', label: 'cmp.profitFactor', get: (s) => s.profitFactor, fmt: fmtNum },
   { key: 'maxDrawdown', label: 'kpi.maxDd', get: (s) => (s.maxDrawdown ? -s.maxDrawdown : 0), fmt: fmtR },
   { key: 'win', label: 'cmp.winStreak', get: (s) => s.bestWinStreak, fmt: String },
@@ -189,7 +189,7 @@ export default function ComparePage() {
         <dl className="grid grid-cols-3 gap-x-3 gap-y-3 px-4 pt-3 pb-4 sm:px-5">
           <Stat label={t('cmp.result')} value={fmtR(g.s.netR)} className={tone(g.s.netR)} />
           <Stat label={t('kpi.winRate')} value={fmtPct(g.s.winRate)} sub={t('kpi.wl', { w: g.s.wins, l: g.s.losses, b: g.s.breakeven })} />
-          <Stat label={t('cmp.avgTrade')} value={fmtR(g.s.expectancy)} className={tone(g.s.expectancy)} />
+          <Stat label={t('kpi.avgWin')} value={fmtR(g.s.avgWin)} className={tone(g.s.avgWin)} />
           <Stat label={t('kpi.maxDd')} value={fmtR(g.s.maxDrawdown ? -g.s.maxDrawdown : 0)} className={g.s.maxDrawdown ? 'text-neg' : ''} />
           <Stat label={t('cmp.winStreak')} value={String(g.s.bestWinStreak)} />
           <Stat label={t('cmp.lossStreak')} value={String(g.s.worstLossStreak)} />
