@@ -17,12 +17,15 @@ export function DatePicker({
   value,
   onChange,
   min,
+  start,
   align = 'left',
   className,
 }: {
   value: string | null
   onChange(v: string | null): void
   min?: string | null
+  /** Day an empty picker opens at; the earliest allowed day, then today, when left out. */
+  start?: string | null
   align?: 'left' | 'right'
   className?: string
 }) {
@@ -56,7 +59,7 @@ export function DatePicker({
   const disabled = (d: string) => !!min && d < min
 
   const toggle = () => {
-    setCursor(value ?? (min && min > today ? min : today))
+    setCursor(value ?? start ?? min ?? today)
     setOpen((o) => !o)
   }
   const pick = (d: string | null) => {
@@ -151,7 +154,8 @@ export function DatePicker({
                   type="button"
                   disabled={off}
                   onClick={() => pick(d)}
-                  onMouseEnter={() => setCursor(d)}
+                  // The cursor decides which month is shown: days of the neighbouring months must not move it on hover.
+                  onMouseEnter={() => inMonth && setCursor(d)}
                   aria-pressed={selected}
                   className={clsx(
                     'num relative h-8 rounded-md text-[12px] transition-colors',

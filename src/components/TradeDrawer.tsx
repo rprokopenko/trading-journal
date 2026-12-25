@@ -54,8 +54,11 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
       const last = trades[trades.length - 1]
       // New trades go into the open strategy (the first one in the "all" view).
       const strategy_id = strategyId !== ALL ? strategyId : (strategies[0]?.id ?? '')
-      // A backtest moves through the past, so carry on from the last trade's date instead of today.
-      const from = space === 'backtest' && last?.opened_at ? { opened_at: last.opened_at } : {}
+      // A backtest moves through the past, so carry on from the trade entered last instead of today.
+      // Imported trades share a created_at; the latest of them by date wins.
+      const entered = trades.reduce<NumberedTrade | undefined>((a, b) => (a && a.created_at > b.created_at ? a : b), undefined)
+      const date = entered?.closed_at ?? entered?.opened_at
+      const from = space === 'backtest' && date ? { opened_at: date } : {}
       return emptyTrade({ symbol: last?.symbol ?? '', strategy_id, ...from })
     }
     const { id: _id, created_at: _c, n: _n, ...rest } = trade
@@ -277,6 +280,7 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
             <Field label={t('form.opened')} as="div">
               <DatePicker
                 value={form.opened_at}
+                start={initial.opened_at}
                 onChange={(v) => setForm((f) => ({ ...f, opened_at: v, closed_at: v && f.closed_at && f.closed_at < v ? v : f.closed_at }))}
               />
             </Field>
