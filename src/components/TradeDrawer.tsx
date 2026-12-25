@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import clsx from 'clsx'
 import { ImagePlus, Loader2, Trash2, X } from 'lucide-react'
 import { ALL, useJournal, usePrefs, type TagField } from '../state'
-import { emptyTrade, LIMITS, RESULTS, type Direction, type NumberedTrade, type Result, type TradeInput } from '../lib/types'
+import { emptyTrade, LIMITS, RESULTS, type Direction, type NumberedTrade, type Result, type Trade, type TradeInput } from '../lib/types'
 import { distinctValues } from '../lib/stats'
 import { Button, Segmented } from './ui'
 import TagInput, { type TagManager } from './TagInput'
@@ -35,6 +35,13 @@ const numOrNull = (s: string) => {
   return Number.isFinite(n) ? n : null
 }
 
+/** Values used in the open strategy, most used first, then the ones only other strategies use. */
+function suggest(own: Trade[], all: Trade[], pick: (t: Trade) => string[]) {
+  const mine = distinctValues(own, pick)
+  const seen = new Set(mine.map((v) => v.toLowerCase()))
+  return [...mine, ...distinctValues(all, pick).filter((v) => !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase()))]
+}
+
 /** The realised R a result implies, used to pre-fill the field. */
 function impliedR(result: Result, potential: number | null): number | null {
   if (result === 'loss') return -1
@@ -47,7 +54,7 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
 export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade | null; onClose(): void }) {
   const { t } = usePrefs()
-  const { repo, readOnly, space, trades, save, remove, retag, strategies, strategyId } = useJournal()
+  const { repo, readOnly, space, trades, allTrades, save, remove, retag, strategies, strategyId } = useJournal()
   const confirm = useConfirm()
   const initial = useMemo<TradeInput>(() => {
     if (!trade) {
@@ -85,12 +92,12 @@ export default function TradeDrawer({ trade, onClose }: { trade: NumberedTrade |
   const [base, setBase] = useState<TradeInput>(initial)
   const dirty = JSON.stringify(form) !== JSON.stringify(base)
 
-  const symbols = useMemo(() => distinctValues(trades, (x) => [x.symbol]), [trades])
-  const setupSuggestions = useMemo(() => distinctValues(trades, (x) => x.setups), [trades])
+  const symbols = useMemo(() => suggest(trades, allTrades, (x) => [x.symbol]), [trades, allTrades])
+  const setupSuggestions = useMemo(() => suggest(trades, allTrades, (x) => x.setups), [trades, allTrades])
   const moveSuggestions = useMemo(() => {
-    const used = distinctValues(trades, (x) => x.move_types)
+    const used = suggest(trades, allTrades, (x) => x.move_types)
     return used.length ? used : ['Trend', 'Range']
-  }, [trades])
+  }, [trades, allTrades])
 
   const manager = (field: TagField): TagManager => {
     const counts: Record<string, number> = {}

@@ -4,7 +4,7 @@ import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Tag } from './ui'
 
 export interface TagManager {
-  /** How many trades use each value, shown next to it. */
+  /** How many trades of the open strategy use each value. Only those can be renamed or deleted here. */
   counts: Record<string, number>
   rename(from: string, to: string): Promise<void> | void
   remove(name: string): Promise<void> | void
@@ -182,9 +182,9 @@ export default function TagInput({
                     </span>
                   )}
                   <Tag name={o} />
-                  {manage && <span className="num ml-auto pl-2 text-[11px] text-faint">{manage.counts[o] ?? 0}</span>}
+                  {manage && <span className="num ml-auto pl-2 text-[11px] text-faint">{manage.counts[o]}</span>}
                 </button>
-                {manage && (
+                {!!manage?.counts[o] && (
                   <span className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                     <button
                       type="button"

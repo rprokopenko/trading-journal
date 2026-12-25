@@ -210,6 +210,8 @@ interface Journal {
   removeStrategy(id: string): Promise<void>
   trades: NumberedTrade[] // every trade of the current strategy, numbered
   filtered: NumberedTrade[] // after global filters
+  /** Every trade of the account, live and backtest: only for suggesting tags and symbols already in use. */
+  allTrades: Trade[]
   loading: boolean
   error: string | null
   filters: Filters
@@ -368,6 +370,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       },
       trades,
       filtered,
+      allTrades: raw,
       loading,
       error,
       filters,
