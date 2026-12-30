@@ -100,6 +100,34 @@ export function summarize(trades: Trade[]): Summary {
   }
 }
 
+export interface Ideal {
+  now: number
+  mistakes: number
+  /** What leaving the mistakes out adds: minus their result, so a winning mistake lowers it. */
+  mistakesR: number
+  missed: number
+  missedR: number
+  /** Missed trades without a planned R: they add nothing. */
+  missedNoPlan: number
+  would: number
+}
+
+/** The result with every mistake left out and every missed trade taken to its target. */
+export function idealResult(trades: Trade[]): Ideal {
+  const s = summarize(trades)
+  const mistakes = trades.filter(isMistake)
+  const mistakesR = round(0 - sum(mistakes.map((t) => t.rr as number)))
+  return {
+    now: s.netR,
+    mistakes: mistakes.length,
+    mistakesR,
+    missed: s.missed,
+    missedR: s.missedPotential,
+    missedNoPlan: trades.filter((t) => t.result === 'missed' && t.potential_rr === null).length,
+    would: round(s.netR + mistakesR + s.missedPotential),
+  }
+}
+
 export interface EquityPoint {
   i: number
   n: number

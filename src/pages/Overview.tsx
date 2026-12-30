@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { AlertTriangle, CircleX } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useJournal, usePrefs } from '../state'
-import { byMonth, equityCurve, groupBy, isMistake, summarize, type GroupRow, type Summary } from '../lib/stats'
+import { byMonth, equityCurve, groupBy, idealResult, isMistake, summarize, type GroupRow, type Summary } from '../lib/stats'
 import { fmtDate, fmtMonth, fmtPct, fmtR, tone } from '../lib/format'
 import type { NumberedTrade, Trade } from '../lib/types'
 import { Card, Segmented, Tag } from '../components/ui'
@@ -145,6 +145,37 @@ function MissedPanel({ trades, s, onOpen }: { trades: NumberedTrade[]; s: Summar
   )
 }
 
+/** One line from the actual result to the one without mistakes and missed trades. */
+function IdealPanel({ trades }: { trades: Trade[] }) {
+  const { t } = usePrefs()
+  const x = useMemo(() => idealResult(trades), [trades])
+  if (!x.mistakes && !x.missed) return null
+  const cell = (label: string, value: string, cls: string, sub: string) => (
+    <div className="min-w-0 px-4 py-3.5 sm:px-5">
+      <div className="text-[12px] text-muted">{label}</div>
+      <div className={clsx('num mt-1 text-[20px]', cls)}>{value}</div>
+      <div className="mt-0.5 text-[11px] text-faint">{sub}</div>
+    </div>
+  )
+  return (
+    <section aria-label={t('ideal.title')} className="grid grid-cols-2 rounded-xl border border-line bg-surface lg:grid-cols-4 lg:divide-x lg:divide-line">
+      {cell(t('ideal.now'), fmtR(x.now), tone(x.now), t('ideal.nowSub'))}
+      {cell(t('ideal.mistakes'), fmtR(x.mistakesR), tone(x.mistakesR), t('ideal.trades', { n: x.mistakes }))}
+      {cell(
+        t('ideal.missed'),
+        fmtR(x.missedR),
+        x.missedR ? 'text-warn' : '',
+        t('ideal.trades', { n: x.missed }) + (x.missedNoPlan ? ` · ${t('ideal.noPlan', { n: x.missedNoPlan })}` : ''),
+      )}
+      <div className="min-w-0 rounded-r-xl bg-raised/50 px-4 py-3.5 max-lg:rounded-tl-xl sm:px-5">
+        <div className="text-[12px] text-muted">{t('ideal.would')}</div>
+        <div className={clsx('num mt-1 text-[20px] font-medium', tone(x.would))}>{fmtR(x.would)}</div>
+        <div className="mt-0.5 text-[11px] text-faint">{t('ideal.diff', { d: fmtR(Math.round((x.would - x.now) * 100) / 100) })}</div>
+      </div>
+    </section>
+  )
+}
+
 const MISTAKE_ROWS = 8
 
 /** Closed trades tagged as mistakes: what they cost and what the result would be without them. */
@@ -260,6 +291,8 @@ export default function Overview() {
         <Kpi label={t('kpi.maxDd')} n={-s.maxDrawdown} fmt={(v) => (v ? fmtR(v) : '0R')} valueClass={s.maxDrawdown ? 'text-neg' : ''} />
         <Kpi label={t('kpi.trades')} n={s.closed} fmt={(v) => String(Math.round(v ?? 0))} sub={t('kpi.missedSub', { m: s.missed })} />
       </section>
+
+      <IdealPanel trades={filtered} />
 
       <Card title={t('chart.equity')} sub={t('chart.equitySub')} action={viewToggle(eqView, setEqView)}>
         {eqView === 'chart' ? (
