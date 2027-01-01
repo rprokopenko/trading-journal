@@ -1,53 +1,71 @@
 # Ledger
 
-A trading journal I built for my own trading. Every trade is logged in R (multiples of the risk taken), so results are comparable regardless of position size.
+A trading journal I built because I needed one. I trade, I used to keep my trades in Notion, and it couldn't answer the questions I cared about: which setups actually make money, what my mistakes cost me, and whether a strategy holds up from one year to the next.
 
-**Live demo: [trading-journal-phi-six.vercel.app](https://trading-journal-phi-six.vercel.app)** · No account needed. Click *Explore the demo*; sample data stays in your browser.
+Ledger answers them. I use it for my own trading.
 
-![Overview](docs/overview.png)
+**[Try the live demo](https://trading-journal-phi-six.vercel.app)**. Click *Explore the demo*: no account needed, and the sample data never leaves your browser.
 
-![Journal](docs/journal.png)
+![Overview: key numbers, the result without mistakes, equity curve](docs/overview.png)
 
-## What it does
+## What you can do with it
 
-- Sign in with Google. Each user sees only their own trades. The demo is open to everyone; keeping a journal needs access [given by the owner](docs/access.md).
-- Keep several strategies apart. The switcher in the header limits every page to one strategy, or shows them all together.
-- Log trades with dates, result, planned and realised R, an optional direction, setup tags, notes and chart screenshots (paste with Ctrl+V).
-- Filter every page by period, symbol, direction and tags (e.g. untick "Mistake" to see results without mistakes).
-- Overview: equity curve with drawdown, results by month, win rate (breakevens excluded), and a breakdown by setup, move type, direction and symbol.
-- P&L calendar by day and week.
-- Backtesting in its own section with its own strategies and trades: the same journal and statistics, plus a side-by-side comparison by year, month, weekday, symbol, setup, move type, direction or strategy.
-- Missed trades are tracked separately to show how much R was left on the table; trades tagged as mistakes get their own panel with what they cost, and both are marked in the calendar.
-- Import from a Notion export or CSV, and export to CSV.
-- Full backup to a single .zip with trades, strategies and screenshots; restoring it skips trades that are already there.
-- Works on phones; dark and light theme; English and Russian.
+**Log a trade in seconds.** Dates, result, setup tags, notes, and chart screenshots pasted straight from the clipboard. Everything is measured in R, the amount risked on a trade: +2R means you made twice what you risked. That makes a small trade and a big one comparable.
 
-## Stack
+**See what works.** Equity curve, drawdown, win rate and monthly results, broken down by setup, direction and symbol. Filter by period, symbol or tag, and the whole page follows.
 
-React 19 · TypeScript · Vite · Tailwind CSS v4 · Recharts · Supabase (Postgres, Auth, Storage) · Vercel
+**See what mistakes cost.** Tag a trade as a mistake, or log one you missed, and the overview shows where you would be without the mistakes and with the missed trades taken to target.
 
-## Implementation notes
+**Backtest separately.** Backtests have their own strategies and trades, so they never mix with real results. Compare them side by side by year, month, weekday, setup and more.
 
-- **Data isolation in the database.** Postgres Row Level Security limits each user to their own rows, so the frontend never filters by user.
-- **Private screenshots.** Images live in a private Storage bucket under the user's folder and are shown through short-lived signed URLs.
-- **One interface, two backends.** The UI talks to a small `Repo` interface. One implementation uses Supabase; the other uses IndexedDB for the demo, so the demo works with no server at all.
-- **Statistics are plain functions.** `src/lib/stats.ts` has no React or I/O, which keeps the numbers easy to check and test.
-- **Notion import.** `src/lib/notion.ts` reads a Notion "Markdown & CSV" export (zip or folder), matches each table row to its page and uploads that page's images to the trade.
-- **Screenshots are compressed in the browser.** Before upload, images are scaled to at most 2560 px and re-encoded as WebP, often several times smaller; the original is kept if that doesn't help.
-- **Bulk work in batches.** Imports insert 200 rows per request and upload screenshots a few at a time, so a large Notion export doesn't flood the API.
-- **Access enforced by Postgres.** Writing requires an active access record, checked by the RLS policies, so hiding buttons is not what protects it. When access ends the journal turns read-only: people keep their data and can export it.
-- **Limits enforced by Postgres.** Check constraints cap field lengths, and triggers cap trades, strategies and stored files per user, so a script holding a valid session can't fill the database.
-- **Strict security headers.** `vercel.json` sets a Content Security Policy that allows scripts only from the site itself and network requests only to its Supabase project, plus HSTS and frame blocking.
-- **The demo stays current.** Sample trades are generated once and shifted forward by whole weeks, so the latest ones are always recent and fall on the same weekdays.
-- **Kept awake.** A scheduled GitHub Action pings the database every three days so the free Supabase project isn't paused for inactivity.
-- **Motion with restraint.** Short entrance animations and counting numbers, all turned off when the system asks for reduced motion.
-- **No browser defaults.** Dialogs, dropdowns and date pickers are custom components with keyboard support.
+![Backtesting: years compared side by side](docs/backtest.png)
 
-## Run locally
+| Journal | Calendar |
+| --- | --- |
+| ![Journal](docs/journal.png) | ![Calendar](docs/calendar.png) |
+
+There is also import from Notion and CSV, a one-file backup with screenshots included, a phone layout, light and dark themes, and English and Russian.
+
+## Built with
+
+React 19, TypeScript, Vite, Tailwind CSS and Recharts on the front end. Supabase (Postgres, Google sign-in, file storage) on the back end. Hosted on Vercel, which deploys every push to `main`.
+
+## Decisions worth a look
+
+**The database guards the data, not the interface.** Postgres row-level security decides who can read and write each row. Hiding a button protects nothing if someone calls the API directly, so ownership, access and usage limits are all checked in [`schema.sql`](supabase/schema.sql).
+
+**The demo is the real app.** The interface talks to one small [`Repo`](src/lib/repo.ts) contract with two implementations: Supabase for accounts, and the browser's IndexedDB for the demo. The screens are the same code in both, and the demo needs no server.
+
+**The maths stands on its own.** Win rate, drawdown, streaks and the rest are plain functions in [`stats.ts`](src/lib/stats.ts), with no React and no network calls. That makes a number easy to check when it looks wrong.
+
+**Screenshots stay small and private.** Images are scaled down and converted to WebP in the browser before upload. They live in a private bucket and open through links that expire.
+
+**Moving from Notion had to be painless.** [`notion.ts`](src/lib/notion.ts) reads a Notion export as is, matches each table row to its page, and brings the screenshots along.
+
+**Losing access doesn't mean losing data.** Accounts are by invitation. If access ends, the journal becomes read-only, and its owner can still view, export or delete everything.
+
+The site also runs under a strict Content Security Policy, and animations switch off for people who ask their system for less motion.
+
+## Run it yourself
 
 ```bash
 npm install
 npm run dev
 ```
 
-Without a `.env` file the app runs in demo mode. To connect Supabase and Google sign-in, see [docs/deploy.md](docs/deploy.md).
+With no configuration it starts in demo mode. To connect your own Supabase project and Google sign-in, follow [docs/deploy.md](docs/deploy.md). Inviting people is covered in [docs/access.md](docs/access.md).
+
+## Finding your way around
+
+```
+src/pages        one file per screen
+src/components   shared UI: trade form, charts, date pickers, dropdowns
+src/lib          statistics, import and export, backups, data access
+src/state.tsx    sign-in, access, filters and the open strategy
+supabase         database schema, security rules and limits
+```
+
+## Next up
+
+- Automated tests, starting with the statistics and the Notion import.
+- A side-by-side view of real trading and the backtest of the same strategy.
