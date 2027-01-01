@@ -41,7 +41,7 @@ export default function AccessPage() {
             <p className="mt-4 text-[13px] leading-relaxed text-muted">
               {t('access.how')} <span className="font-medium break-all text-fg">{user?.email}</span>
             </p>
-            {CONTACT_URL && <p className="mt-1 text-[13px] break-all text-muted">{CONTACT_URL.replace(/^(https:\/\/|mailto:)/, '')}</p>}
+            {CONTACT_URL && <p className="mt-1 text-[13px] break-all text-muted">{t('access.writeTo')} <span className="font-medium text-fg">{CONTACT_URL.replace(/^(https:\/\/|mailto:)/, '')}</span></p>}
           </>
         )}
 
